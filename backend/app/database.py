@@ -1,0 +1,124 @@
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+from sqlalchemy import UniqueConstraint
+
+from sqlmodel import Field, Session, SQLModel, create_engine
+import uuid
+
+
+class SessionRecord(SQLModel, table=True):
+    id: str = Field(primary_key=True)
+    name: str
+    transcript_path: str
+    audio_path: str
+    source_sha256: str
+    media_duration: float
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class SpeakerDefinition(SQLModel, table=True):
+    """Reusable speaker tag managed by the owner in Settings."""
+
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    name: str = Field(max_length=80)
+    name_key: str = Field(unique=True, max_length=80)
+    description: str = Field(default="", max_length=1000)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class SessionSpeaker(SQLModel, table=True):
+    """Speaker tag that belongs to a single imported recording."""
+
+    __table_args__ = (UniqueConstraint("session_id", "name_key", name="uq_session_speaker_name"),)
+
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    session_id: str = Field(index=True, foreign_key="sessionrecord.id")
+    name: str = Field(max_length=80)
+    name_key: str = Field(max_length=80)
+    description: str = Field(default="", max_length=1000)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class LabelDefinition(SQLModel, table=True):
+    """Optional, user-defined segment label with an explanatory definition."""
+
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    name: str = Field(max_length=80)
+    name_key: str = Field(unique=True, max_length=80)
+    description: str = Field(default="", max_length=1000)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class PlaybackPreference(SQLModel, table=True):
+    """Single-owner playback preferences; row id is always 1."""
+
+    id: int = Field(default=1, primary_key=True)
+    advance_on_assignment: bool = False
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class SegmentAnnotation(SQLModel, table=True):
+    __table_args__ = (UniqueConstraint("session_id", "segment_index", name="uq_session_segment_annotation"),)
+
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    session_id: str = Field(index=True, foreign_key="sessionrecord.id")
+    segment_index: int
+    status: str = Field(max_length=20)
+    speaker_scope: str | None = Field(default=None, max_length=20)
+    speaker_id: str | None = Field(default=None, max_length=36)
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class AnnotationLabelLink(SQLModel, table=True):
+    __table_args__ = (UniqueConstraint("session_id", "segment_index", "label_id", name="uq_annotation_label_link"),)
+
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    session_id: str = Field(index=True, foreign_key="sessionrecord.id")
+    segment_index: int
+    label_id: str = Field(index=True, foreign_key="labeldefinition.id")
+
+
+class SessionProgress(SQLModel, table=True):
+    session_id: str = Field(primary_key=True, foreign_key="sessionrecord.id")
+    position: float = 0.0
+    pending_segment_index: int | None = None
+    annotation_revision: int = 0
+    progress_revision: int = 0
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class AnnotationUndo(SQLModel, table=True):
+    session_id: str = Field(primary_key=True, foreign_key="sessionrecord.id")
+    segment_index: int
+    had_annotation: bool
+    previous_status: str | None = Field(default=None, max_length=20)
+    previous_speaker_scope: str | None = Field(default=None, max_length=20)
+    previous_speaker_id: str | None = Field(default=None, max_length=36)
+    previous_label_ids: str = "[]"
+    action_revision: int = 0
+
+
+def engine_for_path(path: str | None = None):
+    db_path = Path(path or os.getenv("DATABASE_URL", "./data/annotator.sqlite3"))
+    if "://" not in str(db_path):
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        url = f"sqlite:///{db_path}"
+    else:
+        url = str(db_path)
+    return create_engine(url, connect_args={"check_same_thread": False})
+
+
+engine = engine_for_path()
+
+
+def create_db_and_tables(target_engine=engine):
+    SQLModel.metadata.create_all(target_engine)
+
+
+def get_session():
+    with Session(engine) as session:
+        yield session

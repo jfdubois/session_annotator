@@ -75,6 +75,22 @@ def safe_export_filename(name: str) -> str:
     return f'{stem}-annotated.json'
 
 
+def build_readable_export(session_id: str, db: Session) -> tuple[str, str]:
+    payload, name = build_annotated_export(session_id, db)
+    lines = []
+    for segment in payload['segments']:
+        seconds = max(0, int(float(segment.get('start', 0))))
+        timestamp = f'{seconds // 3600:02d}:{(seconds % 3600) // 60:02d}:{seconds % 60:02d}'
+        speaker = segment.get('speaker', 'Unreviewed')
+        text = segment.get('text', '')
+        lines.append(f'[{timestamp}] {speaker}: {text}')
+    return '\n'.join(lines) + ('\n' if lines else ''), name
+
+
+def safe_text_export_filename(name: str) -> str:
+    return safe_export_filename(name).removesuffix('.json') + '.txt'
+
+
 def list_sessions(db: Session) -> list[dict]:
     records = db.exec(select(SessionRecord).order_by(SessionRecord.created_at.desc())).all()
     result = []

@@ -12,6 +12,19 @@ Private, mobile-first playback and manual annotation for segmented TTRPG transcr
 
 The default bind is loopback. To view the app on a phone connected to the same trusted home Wi-Fi, set `APP_BIND_IP` in `.env` to the server's private LAN address, restart Compose, and open `http://<that-address>:8080` on the phone. Do not configure router port forwarding or expose the app to the public internet. Use an authenticated private network such as a VPN for access away from home.
 
+## Portainer deployment and recovery
+
+For a Portainer Git-backed Stack, select **Stacks → Add stack → Git repository**, use `https://github.com/jfdubois/session_annotator.git`, choose the branch being reviewed (`dev` for prerelease checks; `main` after release), and set the Compose path to `docker-compose.yml`. Supply these stack environment variables in Portainer; never put real values in the repository:
+
+- `APP_PASSWORD`: unique owner password with at least 12 characters.
+- `APP_SECRET`: randomly generated secret with at least 32 characters.
+- `APP_BIND_IP`: keep `127.0.0.1` for local-only use, or use the VM's private LAN address for trusted Wi-Fi access. Do not use router port forwarding.
+- `APP_PORT`: host port, normally `8080`.
+- `DATA_PATH`: an absolute, persistent directory on the VM, such as `/opt/session-annotator/data`. Ensure the container can write to it before deployment.
+- `PUBLIC_BASE_URL`: leave empty for private HTTP; set the exact HTTPS origin only after a trusted private HTTPS endpoint is configured.
+
+The Compose file maps `DATA_PATH` to `/data`, where SQLite state, uploaded transcripts, and audio are stored. Updating/redeploying the Stack must keep the same `DATA_PATH`. For recovery, stop the Stack, copy the complete data directory to protected backup storage, then restart. To restore, stop the Stack, replace the directory contents from one consistent backup, confirm directory ownership/permissions, and start the Stack. Do not commit backups; they contain private recordings and transcripts. Confirm the session list and a downloaded JSON export after restore.
+
 ## Review workflow
 
 - Reusable speaker tags are created and described in **Settings**. Speaker tags can also be added for the current audio session from the player.
@@ -20,13 +33,13 @@ The default bind is loopback. To view the app on a phone connected to the same t
 - Speaker annotations and playback position are stored on the server. Refresh or sign in on another device to continue; restored playback stays paused.
 - **Next unreviewed** searches from the current playback position, wraps to earlier pending lines if needed, and never marks anything reviewed merely by seeking.
 - The playback preference for skipping to the next sentence after a speaker assignment is off by default. An automatic gate resumes from the sentence boundary; manual pause remains paused.
-- The Sessions library lists progress, downloads the annotated JSON, and can delete a project and its uploaded files from the server while preserving reusable workspace tags.
+- The Sessions library lists progress, downloads the annotated JSON or readable timestamped text, and can delete a project and its uploaded files from the server while preserving reusable workspace tags.
 
-The export is a derived JSON file with three top-level fields: `speaker_tags`, `system_tags`, and `segments`. It includes speaker names and descriptions, definitions for **Irrelevant** and **Unknown**, and every transcript segment with its text and timing. Reviewed speaker values replace the unreliable source diarization; unreviewed segments have no `speaker` field. The uploaded source JSON and FLAC are not overwritten.
+The JSON export is a derived file with three top-level fields: `speaker_tags`, `system_tags`, and `segments`. It includes speaker names and descriptions, definitions for **Irrelevant** and **Unknown**, and every transcript segment with its text and timing. Reviewed speaker values replace the unreliable source diarization; unreviewed segments have no `speaker` field. The text export contains every segment as `[HH:MM:SS] Speaker: text`, using **Unreviewed**, **Irrelevant**, and **Unknown** as explicit statuses. The uploaded source JSON and FLAC are not overwritten.
 
 ## Storage and privacy
 
-The Docker Compose `./data:/data` volume stores uploaded recordings, immutable source transcripts, annotation state, and catalogs across container rebuilds/restarts. `./data`, `samples/`, `.env`, and source media/transcripts are ignored by Git. Uploaded files are assigned generated IDs; the app does not derive storage paths from session names.
+The Docker Compose `${DATA_PATH:-./data}:/data` mount stores uploaded recordings, immutable source transcripts, annotation state, and catalogs across container rebuilds/restarts. `./data`, `samples/`, `.env`, and source media/transcripts are ignored by Git. Uploaded files are assigned generated IDs; the app does not derive storage paths from session names.
 
 The app uses one owner password and a signed HTTP-only session cookie. Cookie security is enabled when `PUBLIC_BASE_URL` uses HTTPS. Keep access on a trusted private network and update dependencies before any long-running deployment. Back up `./data` while the container is stopped or using a consistent SQLite backup method.
 
@@ -34,11 +47,10 @@ The app uses one owner password and a signed HTTP-only session cookie. Cookie se
 
 This is the release checklist, not the full user guide. Detailed installation and view-by-view documentation will be written when requested.
 
-1. Finish the remaining Version 1 features and confirm the requirements and export format.
-2. Deploy the app on the Portainer VM with persistent storage, authentication, and a private access boundary. Choose the HTTPS approach for the private service; Android PWA installation stays deferred until a trusted HTTPS origin is available.
-3. Validate import, tagging, resume across devices, export contents, project deletion, and backup/restore on the deployed service. Repeat Android install and standalone-mode checks only if HTTPS is enabled.
-4. Prepare release documentation and screenshots after the deployed workflows are stable.
-5. Get owner approval, set the `v1.0.0` release version, and publish the container and repository documentation.
+1. Complete owner acceptance of the speaker palette, persistent assignment, and readable text export.
+2. Deploy the app on the Portainer VM using a fixed persistent data path, authentication, and a private access boundary. Android PWA installation stays deferred until a trusted HTTPS origin is available.
+3. Validate import, tagging, resume across devices, export contents, project deletion, and backup/restore on the deployed service.
+4. Get owner approval, set the `v1.0.0` release version, and publish the release on `main`. Write the expanded user documentation and screenshots after the deployed workflows are stable.
 
 ## Local development
 

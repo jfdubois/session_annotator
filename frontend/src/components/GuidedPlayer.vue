@@ -15,6 +15,9 @@ const duration = ref(props.session.media_duration)
 const speed = ref(1)
 const speakers = ref<{ id: string; scope: 'global' | 'session'; name: string; description: string }[]>([])
 const advanceOnAssignment = ref(false)
+type PersistentChoice = { status: 'assigned'; speaker: { id: string; scope: 'global' | 'session' } } | { status: 'irrelevant' }
+const persistentMode = ref(false)
+const persistentChoice = ref<PersistentChoice>()
 const notice = ref('')
 const ready = ref(false)
 const busy = ref(false)
@@ -28,6 +31,12 @@ const machine = reactive(createSessionMachine(props.session.transcript.segments,
 const context = computed(() => findTimelineContext(currentTime.value, props.session.transcript.segments))
 const targetSegment = computed(() => machine.targetIndex === undefined ? undefined : props.session.transcript.segments[machine.targetIndex])
 const displayedIndex = computed(() => machine.targetIndex ?? context.value.index)
+const persistentChoiceName = computed(() => {
+  const choice = persistentChoice.value
+  if (choice?.status === 'irrelevant') return 'Irrelevant'
+  if (choice?.status === 'assigned') return speakers.value.find(item => item.id === choice.speaker.id && item.scope === choice.speaker.scope)?.name
+  return undefined
+})
 const previousSegment = computed(() => machine.targetIndex === undefined ? context.value.previous : props.session.transcript.segments[machine.targetIndex - 1])
 const nextSegment = computed(() => machine.targetIndex === undefined ? context.value.next : props.session.transcript.segments[machine.targetIndex + 1])
 const assignmentTargetId = computed(() => machine.annotationTarget ?? (context.value.index >= 0 ? `${props.session.id}:${context.value.index}` : undefined))
@@ -61,8 +70,8 @@ async function initialize() {
       api<ReviewState>(`/api/sessions/${props.session.id}/review-state`),
     ])
     speakers.value = [
-      ...settings.speakers.map(item => ({ ...item, scope: 'global' as const })),
-      ...sessionSpeakers.speakers.map(item => ({ ...item, scope: 'session' as const })),
+      ...settings.speakers.filter(item => item.active).map(item => ({ ...item, scope: 'global' as const })),
+      ...sessionSpeakers.speakers.map(item => ({ ...item, color: 'lime', scope: 'session' as const })),
     ]
     advanceOnAssignment.value = settings.playback.advance_on_assignment
     applyReviewState(state)
@@ -97,6 +106,9 @@ function checkBoundary() {
     if (audio.value.currentTime > boundary) audio.value.currentTime = boundary
     currentTime.value = boundary
     void saveProgress(true)
+    if (persistentMode.value && persistentChoice.value && machine.targetIndex !== undefined) {
+      void applyPersistentTarget(machine.targetIndex, persistentChoice.value)
+    }
     return
   }
   scheduleBoundary()
@@ -136,6 +148,7 @@ function handlePlay() { machine.resumeSucceeded(); notice.value = ''; scheduleBo
 function handlePause() {
   clearTimer()
   if (gatePause) { gatePause = false; return }
+  clearPersistentMode()
   if (machine.state === 'PLAYING' && audio.value) {
     const boundary = machine.checkBoundary(audio.value.currentTime)
     if (boundary !== undefined) {
@@ -155,17 +168,18 @@ function start(fromReplay = false) {
   if (!ready.value || !audio.value) return
   if (machine.state === 'WAITING_FOR_ANNOTATION' || (machine.state === 'FINISHED' && !fromReplay)) return
   machine.start()
-  audio.value.play().then(() => { machine.resumeSucceeded(); scheduleBoundary() }).catch(() => { machine.playRejected(); notice.value = 'Playback could not start. Tap Resume playback.' })
+  audio.value.play().then(() => { machine.resumeSucceeded(); scheduleBoundary() }).catch(() => { clearPersistentMode(); machine.playRejected(); notice.value = 'Playback could not start. Tap Resume playback.' })
 }
-function pause() { machine.manualPause(); audio.value?.pause(); void saveProgress(true) }
+function pause() { clearPersistentMode(); machine.manualPause(); audio.value?.pause(); void saveProgress(true) }
 function toggle() { if (machine.state === 'PLAYING') pause(); else start() }
 function annotationPayload(status: 'assigned' | 'irrelevant' | 'unknown' | 'unreviewed', speaker?: { id: string; scope: 'global' | 'session' }) {
   return { status, speaker_scope: speaker?.scope, speaker_id: speaker?.id, label_ids: [], expected_annotation_revision: annotationRevision.value }
 }
-async function commitAnnotation(index: number, payload: ReturnType<typeof annotationPayload>, successMessage: string, advance = false) {
+async function commitAnnotation(index: number, payload: ReturnType<typeof annotationPayload>, successMessage: string, advance = false, remember?: PersistentChoice | null) {
   busy.value = true
   try {
     const state = await api<ReviewState>(`/api/sessions/${props.session.id}/annotations/${index}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    if (remember !== undefined) persistentChoice.value = remember ?? undefined
     annotationRevision.value = state.annotation_revision
     progressRevision.value = state.progress_revision
     reviewedCount.value = state.reviewed_count
@@ -194,6 +208,24 @@ async function commitAnnotation(index: number, payload: ReturnType<typeof annota
     } else { saveState.value = "Couldn't save — retry"; notice.value = "Couldn't save this annotation. Retry the action." }
   } finally { busy.value = false }
 }
+async function applyPersistentTarget(index: number, choice: PersistentChoice) {
+  if (busy.value || !persistentMode.value || machine.targetIndex !== index || machine.state !== 'WAITING_FOR_ANNOTATION') return
+  const payload = choice.status === 'irrelevant'
+    ? annotationPayload('irrelevant')
+    : annotationPayload('assigned', choice.speaker)
+  const label = choice.status === 'irrelevant'
+    ? 'Marked Irrelevant.'
+    : `${speakers.value.find(item => item.id === choice.speaker.id && item.scope === choice.speaker.scope)?.name ?? 'Speaker'} assigned.`
+  await commitAnnotation(index, payload, label)
+}
+function clearPersistentMode() {
+  persistentMode.value = false
+  persistentChoice.value = undefined
+}
+function togglePersistentMode() {
+  if (persistentMode.value) clearPersistentMode()
+  else if (persistentChoice.value) persistentMode.value = true
+}
 function assignmentIndex(segmentId: string) {
   const prefix = `${props.session.id}:`
   if (!segmentId.startsWith(prefix)) return undefined
@@ -203,7 +235,8 @@ function assignmentIndex(segmentId: string) {
 function assign(selection: { speakerId: string; speakerScope: 'global' | 'session'; segmentId: string }) {
   const index = assignmentIndex(selection.segmentId)
   if (index === undefined || busy.value) return
-  void commitAnnotation(index, annotationPayload('assigned', { id: selection.speakerId, scope: selection.speakerScope }), `${speakers.value.find(s => s.id === selection.speakerId)?.name ?? 'Speaker'} assigned.`, advanceOnAssignment.value)
+  const choice: PersistentChoice = { status: 'assigned', speaker: { id: selection.speakerId, scope: selection.speakerScope } }
+  void commitAnnotation(index, annotationPayload('assigned', choice.speaker), `${speakers.value.find(s => s.id === selection.speakerId)?.name ?? 'Speaker'} assigned.`, advanceOnAssignment.value, choice)
 }
 async function createSpeaker(input: DefinitionInput & { segmentId?: string; assign: boolean }) {
   if (busy.value) return
@@ -215,7 +248,7 @@ async function createSpeaker(input: DefinitionInput & { segmentId?: string; assi
     if (input.assign && input.segmentId) {
       retrySpeaker.value = { id: speaker.id, scope: 'session', name: speaker.name }
       const index = assignmentIndex(input.segmentId)
-      if (index !== undefined) await commitAnnotation(index, annotationPayload('assigned', { id: speaker.id, scope: 'session' }), `${speaker.name} created and assigned.`, false)
+      if (index !== undefined) await commitAnnotation(index, annotationPayload('assigned', { id: speaker.id, scope: 'session' }), `${speaker.name} created and assigned.`, false, { status: 'assigned', speaker: { id: speaker.id, scope: 'session' } })
       if (saveState.value === 'Saved') retrySpeaker.value = undefined
     } else notice.value = `${speaker.name} added to this audio project.`
   } catch { notice.value = "Couldn't create the speaker. Try again." }
@@ -224,11 +257,12 @@ async function createSpeaker(input: DefinitionInput & { segmentId?: string; assi
 function retryAssignment() {
   if (!retrySpeaker.value || machine.targetIndex === undefined) return
   const speaker = retrySpeaker.value
-  void commitAnnotation(machine.targetIndex, annotationPayload('assigned', speaker), `${speaker.name} assigned.`, false).then(() => { if (saveState.value === 'Saved') retrySpeaker.value = undefined })
+  void commitAnnotation(machine.targetIndex, annotationPayload('assigned', speaker), `${speaker.name} assigned.`, false, { status: 'assigned', speaker: { id: speaker.id, scope: speaker.scope } }).then(() => { if (saveState.value === 'Saved') retrySpeaker.value = undefined })
 }
 function chooseReviewStatus(status: 'irrelevant' | 'unknown') {
+  if (status === 'unknown') clearPersistentMode()
   const index = machine.targetIndex ?? context.value.index
-  if (index >= 0) void commitAnnotation(index, annotationPayload(status), status === 'unknown' ? 'Marked Unknown.' : 'Marked Irrelevant.')
+  if (index >= 0) void commitAnnotation(index, annotationPayload(status), status === 'unknown' ? 'Marked Unknown.' : 'Marked Irrelevant.', false, status === 'irrelevant' ? { status: 'irrelevant' } : null)
 }
 function nextUnreviewedAction() {
   const index = machine.nextUnreviewedFrom(audio.value?.currentTime ?? currentTime.value)
@@ -239,6 +273,7 @@ function nextUnreviewedAction() {
 }
 function seekTo(value: number) {
   if (!audio.value) return
+  clearPersistentMode()
   if (machine.state === 'PLAYING') pause()
   machine.seek(value)
   audio.value.currentTime = Math.max(0, Math.min(duration.value, value))
@@ -255,6 +290,7 @@ function navigate(direction: -1 | 1) {
 function replay() { const replay = machine.replaySegment(currentTime.value); if (!replay) return; seekTo(replay.start); start(true) }
 function changeSpeed(event: Event) { speed.value = Number((event.target as HTMLSelectElement).value); if (audio.value) audio.value.playbackRate = speed.value; if (machine.state === 'PLAYING') scheduleBoundary() }
 function handleEnded() {
+  clearPersistentMode()
   if (machine.state === 'PLAYING' && audio.value) {
     const boundary = machine.checkBoundary(audio.value.currentTime)
     if (boundary !== undefined) { gatePause = true; audio.value.pause(); if (audio.value.currentTime > boundary) audio.value.currentTime = boundary; currentTime.value = boundary; void saveProgress(true); return }
@@ -276,7 +312,7 @@ onBeforeUnmount(() => { clearTimer(); if (progressTimer) clearTimeout(progressTi
       <div class="transport-buttons"><button aria-label="Previous line" class="round-control" @click="navigate(-1)">⏮</button><button aria-label="Replay current line" class="round-control" @click="replay">↺</button><button :aria-label="machine.state === 'PLAYING' ? 'Pause' : 'Play'" class="play-control" :disabled="!ready || machine.state === 'WAITING_FOR_ANNOTATION' || machine.state === 'FINISHED'" @click="toggle">{{ machine.state === 'PLAYING' ? 'Ⅱ' : machine.state === 'WAITING_FOR_ANNOTATION' ? '…' : '▶' }}</button><button aria-label="Next line" class="round-control" @click="navigate(1)">⏭</button><label class="speed-control"><select aria-label="Playback speed" :value="speed" @change="changeSpeed"><option v-for="value in [0.75, 1, 1.25, 1.5, 1.75, 2]" :key="value" :value="value">{{ value }}×</option></select></label></div>
       <button v-if="machine.resumeAvailable" class="resume-button" @click="start()">Resume playback</button>
     </div>
-    <SpeakerPalette :speakers="speakers" :target="machine.annotationTarget" :segment-id="assignmentTargetId" :state="machine.state" :ready="ready" :busy="busy" :retry-assignment="!!retrySpeaker" :clear-draft-token="draftToken" @assign="assign" @create="createSpeaker" @system-tag="chooseReviewStatus" @retry="retryAssignment" />
+    <SpeakerPalette :speakers="speakers" :target="machine.annotationTarget" :segment-id="assignmentTargetId" :state="machine.state" :ready="ready" :busy="busy" :retry-assignment="!!retrySpeaker" :clear-draft-token="draftToken" :persistent-mode="persistentMode" :persistent-choice-name="persistentChoiceName" @assign="assign" @create="createSpeaker" @system-tag="chooseReviewStatus" @retry="retryAssignment" @toggle-persistent="togglePersistentMode" />
     <p v-if="notice" class="player-notice" role="status">{{ notice }}</p>
   </main>
 </template>

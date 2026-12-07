@@ -2,7 +2,7 @@
 import { ref, watch } from 'vue'
 import type { DefinitionInput } from '../api'
 
-export type SpeakerChoice = { id: string; scope: 'global' | 'session'; name: string; description: string }
+export type SpeakerChoice = { id: string; scope: 'global' | 'session'; name: string; description: string; color?: string }
 const props = defineProps<{
   speakers: SpeakerChoice[]
   target?: string
@@ -12,11 +12,14 @@ const props = defineProps<{
   busy?: boolean
   retryAssignment?: boolean
   clearDraftToken?: number
+  persistentMode?: boolean
+  persistentChoiceName?: string
 }>()
 const emit = defineEmits<{
   assign: [selection: { speakerId: string; speakerScope: 'global' | 'session'; segmentId: string }]
   create: [input: DefinitionInput & { segmentId?: string; assign: boolean }]
   systemTag: [status: 'irrelevant' | 'unknown']
+  togglePersistent: []
   retry: []
 }>()
 const name = ref('')
@@ -37,9 +40,10 @@ function add() {
     <div class="speaker-title"><div><span class="eyebrow">{{ target ? 'ASSIGN THIS LINE' : 'SPEAKER TAGS' }}</span><h2>{{ target ? 'Who said this?' : 'Who said the current line?' }} <button class="speaker-help-button" type="button" aria-label="Speaker tag help" title="Speaker tag help" @click="speakerHelp?.showModal()">?</button></h2></div><button class="add-speaker-toggle" type="button" :disabled="!ready || !!busy" :aria-expanded="addOpen" @click="addOpen = !addOpen">{{ addOpen ? 'Cancel' : '+ Add speaker' }}</button></div>
     <dialog ref="speakerHelp" class="speaker-help-dialog" aria-label="Speaker tag help"><p>Choose who is speaking. Create a speaker here for this audio project only; reusable speakers are managed in Settings.</p><button class="secondary" type="button" @click="speakerHelp?.close()">Close</button></dialog>
     <div v-if="speakers.length" class="speaker-grid">
-      <button v-for="speaker in speakers" :key="`${speaker.scope}:${speaker.id}`" class="speaker-chip" :disabled="!segmentId || busy" :title="speaker.description" @click="emit('assign', { speakerId: speaker.id, speakerScope: speaker.scope, segmentId: segmentId! })"><span class="speaker-dot">{{ speaker.name.slice(0, 1).toUpperCase() }}</span><span class="speaker-name">{{ speaker.name }}</span></button>
+      <button v-for="speaker in speakers" :key="`${speaker.scope}:${speaker.id}`" class="speaker-chip" :class="`speaker-color-${speaker.color || 'lime'}`" :disabled="!segmentId || busy" :title="speaker.description" @click="emit('assign', { speakerId: speaker.id, speakerScope: speaker.scope, segmentId: segmentId! })"><span class="speaker-dot">{{ speaker.name.slice(0, 1).toUpperCase() }}</span><span class="speaker-name">{{ speaker.name }}</span></button>
     </div>
     <p v-else class="empty-speakers">Add reusable speaker tags in Settings or create one for this session.</p>
+    <button v-if="persistentChoiceName" class="persistent-review-control" type="button" :aria-pressed="!!persistentMode" :disabled="!!busy" @click="emit('togglePersistent')">{{ persistentMode ? `Stop applying ${persistentChoiceName}` : `Keep applying ${persistentChoiceName}` }}</button>
     <form v-if="addOpen" class="add-speaker add-speaker-form" @submit.prevent="add">
       <label for="session-speaker-name">Name</label>
       <input id="session-speaker-name" v-model="name" aria-label="New speaker name" placeholder="Name" maxlength="80" required />

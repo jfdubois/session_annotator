@@ -25,13 +25,16 @@ def _definition_values(name: object, description: object) -> tuple[str, str]:
 
 
 def _wire_definition(item):
-    return {
+    result = {
         "id": item.id,
         "name": item.name,
         "description": item.description,
         "created_at": item.created_at,
         "updated_at": item.updated_at,
     }
+    if isinstance(item, SpeakerDefinition):
+        result.update(sort_order=item.sort_order, color=item.color, active=item.active)
+    return result
 
 
 def _require_unique_name(db: Session, model, name: str, *, session_id: str | None = None, exclude_id: str | None = None):
@@ -57,7 +60,7 @@ def _commit(db: Session):
 
 
 def list_settings(db: Session) -> dict:
-    speakers = db.exec(select(SpeakerDefinition).order_by(SpeakerDefinition.created_at, SpeakerDefinition.id)).all()
+    speakers = db.exec(select(SpeakerDefinition).order_by(SpeakerDefinition.sort_order, SpeakerDefinition.created_at, SpeakerDefinition.id)).all()
     labels = db.exec(select(LabelDefinition).order_by(LabelDefinition.created_at, LabelDefinition.id)).all()
     preference = db.get(PlaybackPreference, 1)
     return {
@@ -71,10 +74,37 @@ def create_global_speaker(db: Session, name: object, description: object) -> dic
     clean_name, clean_description = _definition_values(name, description)
     _require_unique_name(db, SpeakerDefinition, clean_name)
     now = datetime.now(timezone.utc)
-    item = SpeakerDefinition(name=clean_name, name_key=clean_name.casefold(), description=clean_description, created_at=now, updated_at=now)
+    last_order = db.exec(select(SpeakerDefinition.sort_order).order_by(SpeakerDefinition.sort_order.desc())).first()
+    item = SpeakerDefinition(name=clean_name, name_key=clean_name.casefold(), description=clean_description, sort_order=(last_order if last_order is not None else -1) + 1, created_at=now, updated_at=now)
     db.add(item)
     _commit(db)
     return _wire_definition(item)
+
+
+PALETTE_COLORS = {"lime", "violet", "blue", "amber"}
+
+
+def update_speaker_palette(db: Session, entries: object) -> list[dict]:
+    if not isinstance(entries, list):
+        raise HTTPException(422, "Palette must be a list.")
+    speakers = db.exec(select(SpeakerDefinition)).all()
+    by_id = {item.id: item for item in speakers}
+    ids = [entry.get("id") for entry in entries if isinstance(entry, dict)]
+    if len(ids) != len(entries) or len(ids) != len(set(ids)) or set(ids) != set(by_id):
+        raise HTTPException(422, "Palette must include each reusable speaker tag exactly once.")
+    for position, entry in enumerate(entries):
+        color = entry.get("color")
+        active = entry.get("active")
+        if color not in PALETTE_COLORS or not isinstance(active, bool):
+            raise HTTPException(422, "Choose a supported palette color and active state.")
+        item = by_id[entry["id"]]
+        item.sort_order = position
+        item.color = color
+        item.active = active
+        item.updated_at = datetime.now(timezone.utc)
+        db.add(item)
+    _commit(db)
+    return [_wire_definition(item) for item in sorted(speakers, key=lambda row: (row.sort_order, row.created_at, row.id))]
 
 
 def update_global_speaker(db: Session, speaker_id: str, name: object, description: object) -> dict:

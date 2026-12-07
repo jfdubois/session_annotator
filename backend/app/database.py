@@ -24,6 +24,9 @@ class SpeakerDefinition(SQLModel, table=True):
     name: str = Field(max_length=80)
     name_key: str = Field(unique=True, max_length=80)
     description: str = Field(default="", max_length=1000)
+    sort_order: int = 0
+    color: str = Field(default="lime", max_length=16)
+    active: bool = True
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -117,6 +120,24 @@ engine = engine_for_path()
 
 def create_db_and_tables(target_engine=engine):
     SQLModel.metadata.create_all(target_engine)
+    # create_all does not add columns to an existing SQLite deployment.
+    # Keep this additive and deterministic so existing annotation foreign keys remain intact.
+    from sqlalchemy import text
+
+    with target_engine.begin() as connection:
+        existing = {row[1] for row in connection.execute(text("PRAGMA table_info(speakerdefinition)"))}
+        if "sort_order" not in existing:
+            connection.execute(text("ALTER TABLE speakerdefinition ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0"))
+            ids = connection.execute(text("SELECT id FROM speakerdefinition ORDER BY created_at, id")).scalars().all()
+            for sort_order, speaker_id in enumerate(ids):
+                connection.execute(
+                    text("UPDATE speakerdefinition SET sort_order = :sort_order WHERE id = :speaker_id"),
+                    {"sort_order": sort_order, "speaker_id": speaker_id},
+                )
+        if "color" not in existing:
+            connection.execute(text("ALTER TABLE speakerdefinition ADD COLUMN color VARCHAR(16) NOT NULL DEFAULT 'lime'"))
+        if "active" not in existing:
+            connection.execute(text("ALTER TABLE speakerdefinition ADD COLUMN active BOOLEAN NOT NULL DEFAULT 1"))
 
 
 def get_session():

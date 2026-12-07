@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { api, downloadAnnotatedJson } from '../api'
+import { api, downloadAnnotatedJson, downloadReadableText } from '../api'
 import type { Session, SessionSummary } from '../api'
 import ImportSession from './ImportSession.vue'
 
@@ -32,6 +32,14 @@ async function download(item: SessionSummary) {
   error.value = ''
   try { await downloadAnnotatedJson(item.id, item.name); notice.value = `Downloaded ${item.name}.` }
   catch (caught) { error.value = caught instanceof Error ? caught.message : 'Could not download export.' }
+  finally { busyId.value = '' }
+}
+async function downloadText(item: SessionSummary) {
+  if (busyId.value) return
+  busyId.value = `text:${item.id}`
+  error.value = ''
+  try { await downloadReadableText(item.id, item.name); notice.value = `Downloaded readable text for ${item.name}.` }
+  catch (caught) { error.value = caught instanceof Error ? caught.message : 'Could not download readable text.' }
   finally { busyId.value = '' }
 }
 async function remove(item: SessionSummary) {
@@ -75,7 +83,7 @@ onMounted(refresh)
       <article v-for="item in sessions" :key="item.id" class="session-card">
         <div class="session-card-heading"><div><h2>{{ item.name }}</h2><p>{{ item.total_segments }} transcript lines · {{ formatTime(item.media_duration) }}</p></div><span class="review-count">{{ item.reviewed_count }} / {{ item.total_segments }}</span></div>
         <div class="session-progress"><div><span>Reviewed</span><strong>{{ item.total_segments ? Math.round(item.reviewed_count / item.total_segments * 100) : 0 }}%</strong></div><progress :max="Math.max(item.total_segments, 1)" :value="item.reviewed_count"></progress><small>{{ playbackStatus(item) }}<template v-if="item.pending_segment_index !== null && item.pending_segment_index !== undefined"> · waiting on line {{ item.pending_segment_index + 1 }}</template></small></div>
-        <div class="session-card-actions"><button class="primary" :disabled="!!busyId" @click="open(item)">{{ busyId === item.id ? 'Opening…' : 'Continue session' }}</button><button class="secondary" :disabled="!!busyId" @click="download(item)">{{ busyId === `download:${item.id}` ? 'Preparing…' : 'Download JSON' }}</button><button class="danger" :disabled="!!busyId" @click="remove(item)">{{ busyId === `delete:${item.id}` ? 'Deleting…' : 'Delete project' }}</button></div>
+        <div class="session-card-actions"><button class="primary" :disabled="!!busyId" @click="open(item)">{{ busyId === item.id ? 'Opening…' : 'Continue session' }}</button><button class="secondary" :disabled="!!busyId" @click="download(item)">{{ busyId === `download:${item.id}` ? 'Preparing…' : 'Download JSON' }}</button><button class="secondary" :disabled="!!busyId" @click="downloadText(item)">{{ busyId === `text:${item.id}` ? 'Preparing…' : 'Download text' }}</button><button class="danger" :disabled="!!busyId" @click="remove(item)">{{ busyId === `delete:${item.id}` ? 'Deleting…' : 'Delete project' }}</button></div>
       </article>
     </section>
   </main>

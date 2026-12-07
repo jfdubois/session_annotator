@@ -78,8 +78,10 @@ def _require_segment(segments: list, segment_index: int):
 
 
 def _validate_speaker(db: Session, session_id: str, scope: str | None, speaker_id: str | None):
-    if scope == "global" and speaker_id and db.get(SpeakerDefinition, speaker_id):
-        return
+    if scope == "global" and speaker_id:
+        speaker = db.get(SpeakerDefinition, speaker_id)
+        if speaker and speaker.active:
+            return
     if scope == "session" and speaker_id:
         speaker = db.get(SessionSpeaker, speaker_id)
         if speaker and speaker.session_id == session_id:

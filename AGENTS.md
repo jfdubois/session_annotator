@@ -5,16 +5,16 @@
 
 A private, self-hosted, mobile-first web app for reviewing long tabletop RPG recordings alongside their original timestamped transcripts. The owner assigns character/speaker tags with one tap; guided playback stops at segments that have not been reviewed and resumes after an assignment or an explicit Irrelevant/Unknown flag.
 
-The app preserves the original transcript and recording, stores annotation progress durably, and exports additive annotation metadata for a separate Codex workflow. It does not produce or correct transcripts.
+The app preserves the original transcript and recording, stores annotation progress durably, and exports a compact annotated segments array plus speaker-tag definitions for a separate writing workflow. It does not produce or correct transcripts.
 
 **Core Value:** The owner can review and label transcript segments on a phone in short sessions without losing their place or silently passing an unreviewed segment.
 
 ### Constraints
 
 - **Privacy**: Keep original recordings and transcript datasets out of Git. The entire `samples/` directory is ignored.
-- **Deployment**: Private, self-hosted, single-owner service. Do not expose unauthenticated media/API access to the public internet. The actual host and approved private access boundary are not yet known.
+- **Deployment**: Private, self-hosted, single-owner service targeted to the owner's dedicated Portainer VM on a trusted private LAN. Do not expose unauthenticated media/API access to the public internet. Never commit private hostnames, addresses, credentials, or reference media/transcripts.
 - **Mobile**: First milestone must be exercised on an actual phone over the intended access path.
-- **Integrity**: Never mutate source text/times or overwrite the source file. Export annotations additively and preserve original diarization separately.
+- **Integrity**: Never mutate source text/times or overwrite the source file. The exported segment speaker value reflects the human/system review; omit it when unreviewed. Keep the original source on the server unchanged.
 - **Playback**: Use media time as the source of truth; retain untranscribed gaps and never cross an unreviewed segment end unnoticed.
 - **Scope**: No transcription, AI correction, vault integration, or chapter generation.
 <!-- GSD:project-end -->

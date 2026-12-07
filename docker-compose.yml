@@ -2,14 +2,16 @@ services:
   annotator:
     build: .
     restart: unless-stopped
-    env_file: .env
     environment:
+      APP_PASSWORD: ${APP_PASSWORD:?Set APP_PASSWORD in the stack environment}
+      APP_SECRET: ${APP_SECRET:?Set APP_SECRET in the stack environment}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       DATA_DIR: /data
       DATABASE_URL: /data/annotator.sqlite3
     ports:
       - "${APP_BIND_IP:-127.0.0.1}:${APP_PORT:-8080}:8000"
     volumes:
-      - ./data:/data
+      - ${DATA_PATH:-./data}:/data
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
       interval: 30s

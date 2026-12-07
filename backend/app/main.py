@@ -36,6 +36,16 @@ class PlaybackPreferenceInput(BaseModel):
     advance_on_assignment: bool
 
 
+class SpeakerPaletteEntry(BaseModel):
+    id: str
+    color: str
+    active: bool
+
+
+class SpeakerPaletteInput(BaseModel):
+    speakers: list[SpeakerPaletteEntry]
+
+
 class AnnotationInput(BaseModel):
     status: str
     speaker_scope: str | None = None
@@ -100,6 +110,11 @@ def create_global_speaker(payload: DefinitionInput, db: Session = Depends(get_se
 @app.patch("/api/settings/speakers/{speaker_id}", dependencies=[Depends(require_login)])
 def rename_global_speaker(speaker_id: str, payload: DefinitionInput, db: Session = Depends(get_session)):
     return catalog_service.update_global_speaker(db, speaker_id, payload.name, payload.description)
+
+
+@app.put("/api/settings/speakers/palette", dependencies=[Depends(require_login)])
+def update_speaker_palette(payload: SpeakerPaletteInput, db: Session = Depends(get_session)):
+    return {"speakers": catalog_service.update_speaker_palette(db, [entry.model_dump() for entry in payload.speakers])}
 
 
 @app.post("/api/settings/labels", status_code=201, dependencies=[Depends(require_login)])
@@ -203,6 +218,17 @@ def export_session(session_id: str, db: Session = Depends(get_session)):
     return Response(
         content=json.dumps(payload, ensure_ascii=False, indent=2),
         media_type="application/json",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/api/sessions/{session_id}/export-text", dependencies=[Depends(require_login)])
+def export_session_text(session_id: str, db: Session = Depends(get_session)):
+    content, name = export_service.build_readable_export(session_id, db)
+    filename = export_service.safe_text_export_filename(name)
+    return Response(
+        content=content,
+        media_type="text/plain; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 

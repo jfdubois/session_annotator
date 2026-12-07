@@ -26,8 +26,9 @@ export type Segment = { text: string; start: number; end: number; speaker?: stri
 export type Transcript = { format: 'segmented'; segments: Segment[]; text?: string }
 export type Session = { id: string; name: string; media_duration: number; transcript: Transcript }
 export type DefinitionInput = { name: string; description: string }
-export type SpeakerDefinition = DefinitionInput & { id: string; created_at: string; updated_at: string }
-export type SessionSpeaker = SpeakerDefinition & { session_id: string }
+export type SpeakerColor = 'lime' | 'violet' | 'blue' | 'amber'
+export type SpeakerDefinition = DefinitionInput & { id: string; created_at: string; updated_at: string; sort_order: number; color: SpeakerColor; active: boolean }
+export type SessionSpeaker = DefinitionInput & { id: string; created_at: string; updated_at: string; session_id: string }
 export type LabelDefinition = DefinitionInput & { id: string; created_at: string; updated_at: string }
 export type PlaybackPreference = { advance_on_assignment: boolean }
 export type SettingsResponse = { speakers: SpeakerDefinition[]; labels: LabelDefinition[]; playback: PlaybackPreference }
@@ -62,6 +63,29 @@ export async function downloadAnnotatedJson(sessionId: string, sessionName: stri
   const blob = await response.blob()
   const disposition = response.headers.get('Content-Disposition') ?? ''
   const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1] ?? `${sessionName}-annotated.json`
+  const href = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = href
+  anchor.download = filename
+  document.body.append(anchor)
+  anchor.click()
+  anchor.remove()
+  window.setTimeout(() => URL.revokeObjectURL(href), 1000)
+}
+
+export async function downloadReadableText(sessionId: string, sessionName: string) {
+  const response = await fetch(`/api/sessions/${sessionId}/export-text`, { credentials: 'same-origin' })
+  if (!response.ok) {
+    let message = `Download failed (${response.status})`
+    try {
+      const body = await response.json()
+      if (typeof body.detail === 'string') message = body.detail
+    } catch { /* retain status message */ }
+    throw new ApiError(response.status, message)
+  }
+  const blob = await response.blob()
+  const disposition = response.headers.get('Content-Disposition') ?? ''
+  const filename = disposition.match(/filename="?([^";]+)"?/i)?.[1] ?? `${sessionName}-annotated.txt`
   const href = URL.createObjectURL(blob)
   const anchor = document.createElement('a')
   anchor.href = href

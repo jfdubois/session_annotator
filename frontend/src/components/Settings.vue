@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { api, type DefinitionInput, type PlaybackPreference, type SettingsResponse, type SpeakerDefinition } from '../api'
+import { api, type DefinitionInput, type PlaybackPreference, type SettingsResponse, type SpeakerColor, type SpeakerDefinition } from '../api'
 
 const emit = defineEmits<{ back: [] }>()
 const speakers = ref<SpeakerDefinition[]>([])
@@ -15,6 +15,11 @@ const settingTabs = [
   { id: 'speakers', title: 'Speakers' },
   { id: 'playback', title: 'Playback' },
 ] as const
+const paletteColors: { value: SpeakerColor; label: string }[] = [
+  { value: 'lime', label: 'Lime' }, { value: 'violet', label: 'Violet' },
+  { value: 'blue', label: 'Blue' }, { value: 'amber', label: 'Amber' },
+]
+const paletteError = ref('')
 
 function selectSection(section: string) {
   if (section === 'speakers' || section === 'playback') activeSection.value = section
@@ -57,6 +62,35 @@ async function saveSpeaker(item?: SpeakerDefinition) {
   }
 }
 
+async function savePalette() {
+  if (saving.value) return
+  saving.value = 'palette'
+  paletteError.value = ''
+  try {
+    const result = await api<{ speakers: SpeakerDefinition[] }>('/api/settings/speakers/palette', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ speakers: speakers.value.map(({ id, color, active }) => ({ id, color, active })) }),
+    })
+    speakers.value = result.speakers.map(item => ({ ...item }))
+  } catch (error) {
+    paletteError.value = error instanceof Error ? error.message : "Couldn't save the speaker palette."
+    await loadSettings()
+  } finally {
+    saving.value = ''
+  }
+}
+
+function moveSpeaker(index: number, offset: -1 | 1) {
+  const next = index + offset
+  if (next < 0 || next >= speakers.value.length || saving.value) return
+  const reordered = [...speakers.value]
+  const moving = reordered[index]
+  reordered[index] = reordered[next]
+  reordered[next] = moving
+  speakers.value = reordered
+  void savePalette()
+}
+
 async function savePlayback() {
   const key = 'playback'
   saving.value = key
@@ -97,7 +131,8 @@ onMounted(loadSettings)
         <div class="settings-section-heading"><div><div class="eyebrow">REUSABLE</div><h2>Speaker tags</h2></div></div>
         <p class="settings-description">These tags are available in every audio project. Each segment still needs an explicit speaker selection.</p>
         <div v-if="speakers.length" class="definition-list">
-          <form v-for="speaker in speakers" :key="speaker.id" class="definition-form definition-card" @submit.prevent="saveSpeaker(speaker)">
+          <div v-for="(speaker, index) in speakers" :key="speaker.id" class="speaker-setting-card">
+          <form class="definition-form definition-card" @submit.prevent="saveSpeaker(speaker)">
             <label :for="`speaker-name-${speaker.id}`">Name</label>
             <input :id="`speaker-name-${speaker.id}`" v-model="speaker.name" maxlength="80" required />
             <label :for="`speaker-description-${speaker.id}`">Description</label>
@@ -105,8 +140,22 @@ onMounted(loadSettings)
             <button class="secondary" :disabled="!!saving">{{ saving === `speaker:${speaker.id}` ? 'Saving…' : (messages[`speaker:${speaker.id}`] && messages[`speaker:${speaker.id}`] !== 'Saved' ? 'Retry save' : 'Save speaker tag') }}</button>
             <p v-if="messages[`speaker:${speaker.id}`]" :class="messages[`speaker:${speaker.id}`] === 'Saved' ? 'save-message' : 'error'" role="status">{{ messages[`speaker:${speaker.id}`] }}</p>
           </form>
+          <div class="speaker-palette-controls">
+            <label>Button color
+              <select v-model="speaker.color" :disabled="!!saving" @change="savePalette">
+                <option v-for="color in paletteColors" :key="color.value" :value="color.value">{{ color.label }}</option>
+              </select>
+            </label>
+            <label class="speaker-active-toggle"><input v-model="speaker.active" type="checkbox" :disabled="!!saving" @change="savePalette" /> Available in player</label>
+            <div class="speaker-order-controls" aria-label="Speaker order">
+              <button class="secondary" type="button" :disabled="index === 0 || !!saving" :aria-label="`Move ${speaker.name} up`" @click="moveSpeaker(index, -1)">↑</button>
+              <button class="secondary" type="button" :disabled="index === speakers.length - 1 || !!saving" :aria-label="`Move ${speaker.name} down`" @click="moveSpeaker(index, 1)">↓</button>
+            </div>
+          </div>
+          </div>
         </div>
-        <p v-else class="settings-empty">No reusable speaker tags yet.</p>
+        <p v-if="paletteError" class="error" role="alert">{{ paletteError }} <button class="secondary" type="button" @click="savePalette">Retry palette save</button></p>
+        <p v-if="!speakers.length && !paletteError" class="settings-empty">No reusable speaker tags yet.</p>
         <details class="settings-add-new"><summary>Add a reusable speaker tag</summary>
           <form class="definition-form" @submit.prevent="saveSpeaker()">
             <label for="new-speaker-name">Name</label>

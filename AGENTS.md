@@ -22,7 +22,7 @@ The app preserves the original transcript and recording, stores annotation progr
 <!-- GSD:stack-start source:STACK.md -->
 ## Technology Stack
 
-Proposed initial stack (to confirm during Phase 1): Vue 3 + TypeScript, FastAPI, SQLite, and Docker Compose. See `.planning/research/TECHNICAL-VALIDATION.md`; retain the option to simplify after the playback proof of concept.
+Validated Version 1 stack: Vue 3 + TypeScript, FastAPI, SQLite, and Docker Compose.
 <!-- GSD:stack-end -->
 
 <!-- GSD:conventions-start source:CONVENTIONS.md -->
@@ -34,7 +34,7 @@ Conventions not yet established. Will populate as patterns emerge during develop
 <!-- GSD:architecture-start source:ARCHITECTURE.md -->
 ## Architecture
 
-Recommended shape: one same-origin private web application; SQLite for annotations/progress and host filesystem storage for immutable source media/transcripts. Serve FLAC with HTTP byte ranges. See `.planning/research/TECHNICAL-VALIDATION.md` and `.planning/ROADMAP.md`.
+Architecture: one same-origin private web application; SQLite for annotations/progress and host filesystem storage for immutable source media/transcripts. Serve FLAC with HTTP byte ranges.
 <!-- GSD:architecture-end -->
 
 <!-- GSD:skills-start source:skills/ -->

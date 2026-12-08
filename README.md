@@ -47,9 +47,9 @@ The app uses one owner password and a signed HTTP-only session cookie. Cookie se
 
 This is the release checklist, not the full user guide. Detailed installation and view-by-view documentation will be written when requested.
 
-1. Complete the Portainer acceptance checklist at `.planning/phases/04-private-deployment-cross-device-validation/PORTAINER-UAT.md`, including the speaker palette, persistent assignment, and readable text export.
+1. Complete owner acceptance of the speaker palette, persistent assignment, and readable text export.
 2. Deploy the app on the Portainer VM using a fixed persistent data path, authentication, and a private access boundary. Android PWA installation stays deferred until a trusted HTTPS origin is available.
-3. Validate import, tagging, resume across devices, export contents, project deletion, and backup/restore on the deployed service using the same checklist.
+3. Validate import, tagging, resume across devices, export contents, project deletion, and backup/restore on the deployed service.
 4. Get owner approval, set the `v1.0.0` release version, and publish the release on `main`. Write the expanded user documentation and screenshots after the deployed workflows are stable.
 
 ## Local development

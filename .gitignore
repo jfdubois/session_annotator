@@ -21,3 +21,7 @@ backend/*.egg-info/
 
 # Isolated development worktrees
 .worktrees/
+
+# Internal GSD planning and implementation drafts; keep these local, not public.
+.planning/
+/docs/

@@ -4,7 +4,7 @@ import { api, type DefinitionInput, type PlaybackPreference, type SettingsRespon
 
 const emit = defineEmits<{ back: [] }>()
 const speakers = ref<SpeakerDefinition[]>([])
-const playback = ref<PlaybackPreference>({ advance_on_assignment: false })
+const playback = ref<PlaybackPreference>({ advance_on_assignment: false, speech_provider: 'self_hosted' })
 const newSpeaker = ref<DefinitionInput>({ name: '', description: '' })
 const loading = ref(true)
 const loadingError = ref('')
@@ -170,6 +170,13 @@ onMounted(loadSettings)
 
       <section v-if="activeSection === 'playback'" class="settings-section">
         <div class="eyebrow">PLAYBACK</div><h2>Playback setting</h2>
+        <label class="definition-form" for="speech-provider">Speech recognition
+          <select id="speech-provider" v-model="playback.speech_provider" :disabled="!!saving">
+            <option value="self_hosted">Self-hosted</option>
+            <option value="browser">Browser</option>
+          </select>
+        </label>
+        <p class="settings-description">Self-hosted processes the short recording on this app's server. Browser mode uses the browser's speech recognition when available.</p>
         <label class="setting-switch">
           <input v-model="playback.advance_on_assignment" type="checkbox" />
           <span>Skip to the next sentence after assigning a speaker</span>

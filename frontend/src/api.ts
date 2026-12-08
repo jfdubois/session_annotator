@@ -30,11 +30,13 @@ export type SpeakerColor = 'lime' | 'violet' | 'blue' | 'amber'
 export type SpeakerDefinition = DefinitionInput & { id: string; created_at: string; updated_at: string; sort_order: number; color: SpeakerColor; active: boolean }
 export type SessionSpeaker = DefinitionInput & { id: string; created_at: string; updated_at: string; session_id: string }
 export type LabelDefinition = DefinitionInput & { id: string; created_at: string; updated_at: string }
-export type PlaybackPreference = { advance_on_assignment: boolean }
+export type SpeechProvider = 'self_hosted' | 'browser'
+export type PlaybackPreference = { advance_on_assignment: boolean; speech_provider: SpeechProvider }
 export type SettingsResponse = { speakers: SpeakerDefinition[]; labels: LabelDefinition[]; playback: PlaybackPreference }
 export type ReviewAnnotation = { segment_index: number; status: 'assigned' | 'irrelevant' | 'unknown' | 'unreviewed'; speaker_scope?: 'global' | 'session' | null; speaker_id?: string | null; label_ids: string[] }
 export type ReviewProgress = { position: number; pending_segment_index?: number | null }
-export type ReviewState = { annotations: ReviewAnnotation[]; progress: ReviewProgress; annotation_revision: number; progress_revision: number; reviewed_count: number; total_segments: number }
+export type SegmentCorrection = { segment_index: number; text: string }
+export type ReviewState = { annotations: ReviewAnnotation[]; corrections: SegmentCorrection[]; progress: ReviewProgress; annotation_revision: number; progress_revision: number; reviewed_count: number; total_segments: number }
 export type AnnotationUpdate = { status: 'assigned' | 'irrelevant' | 'unknown' | 'unreviewed'; speaker_scope?: 'global' | 'session' | null; speaker_id?: string | null; label_ids: string[]; expected_annotation_revision: number }
 export type ProgressUpdate = ReviewProgress & { expected_progress_revision: number }
 

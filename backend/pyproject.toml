@@ -8,6 +8,7 @@ dependencies = [
   "sqlmodel>=0.0.24,<1",
   "python-multipart>=0.0.20,<1",
   "itsdangerous>=2.2,<3",
+  "faster-whisper>=1.1,<2",
 ]
 
 [project.optional-dependencies]

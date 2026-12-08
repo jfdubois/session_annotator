@@ -9,6 +9,8 @@ class Settings:
     secret: str
     data_dir: Path
     cookie_secure: bool
+    speech_model: str
+    speech_model_cache: Path
 
 
 def settings() -> Settings:
@@ -24,4 +26,6 @@ def settings() -> Settings:
         secret=secret,
         data_dir=Path(os.getenv("DATA_DIR", "./data")).resolve(),
         cookie_secure=os.getenv("PUBLIC_BASE_URL", "").startswith("https://"),
+        speech_model=os.getenv("SPEECH_MODEL", "small.en"),
+        speech_model_cache=Path(os.getenv("SPEECH_MODEL_CACHE", "./model-cache")).resolve(),
     )

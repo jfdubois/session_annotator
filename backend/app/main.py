@@ -1,13 +1,14 @@
 from contextlib import asynccontextmanager
 from datetime import timezone
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field as PydanticField
 from sqlmodel import Session
 
-from app import annotation_service, catalog_service, export_service, session_service
+from app import annotation_service, catalog_service, export_service, session_service, speech_service
 from app.config import settings
 from app.database import SessionRecord, create_db_and_tables, engine, get_session
 from app.import_service import import_pair
@@ -40,6 +41,33 @@ class PlaybackPreferenceInput(BaseModel):
 class SegmentCorrectionInput(BaseModel):
     text: str = PydanticField(min_length=1, max_length=5000)
     expected_annotation_revision: int = PydanticField(ge=0)
+
+
+MAX_SPEECH_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_SPEECH_DURATION_SECONDS = 30
+SPEECH_SUFFIXES = {
+    "audio/webm": ".webm",
+    "audio/ogg": ".ogg",
+    "audio/mp4": ".mp4",
+    "audio/mpeg": ".mp3",
+    "audio/wav": ".wav",
+    "audio/x-wav": ".wav",
+    "audio/aac": ".aac",
+}
+
+
+def _speech_duration(path: Path) -> float:
+    import av
+
+    try:
+        with av.open(str(path)) as container:
+            if container.duration is None:
+                raise HTTPException(422, "The recording duration could not be read.")
+            return container.duration / av.time_base
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(422, "The recording format is not supported.") from exc
 
 
 class SpeakerPaletteEntry(BaseModel):
@@ -167,6 +195,38 @@ def save_segment_correction(
         text=payload.text,
         expected_annotation_revision=payload.expected_annotation_revision,
     )
+
+
+@app.post("/api/speech/transcribe", dependencies=[Depends(require_login)])
+async def transcribe_speech(audio: UploadFile = File(...)):
+    media_type = (audio.content_type or "").split(";", 1)[0].lower()
+    suffix = SPEECH_SUFFIXES.get(media_type)
+    if not suffix:
+        await audio.close()
+        raise HTTPException(415, "Use a supported audio recording format.")
+    raw_audio = await audio.read(MAX_SPEECH_UPLOAD_BYTES + 1)
+    await audio.close()
+    if not raw_audio:
+        raise HTTPException(422, "The recording is empty.")
+    if len(raw_audio) > MAX_SPEECH_UPLOAD_BYTES:
+        raise HTTPException(413, "The recording must be 10 MiB or smaller.")
+
+    try:
+        with NamedTemporaryFile(suffix=suffix) as temporary:
+            temporary.write(raw_audio)
+            temporary.flush()
+            duration = _speech_duration(Path(temporary.name))
+            if duration <= 0 or duration > MAX_SPEECH_DURATION_SECONDS:
+                raise HTTPException(413, "The recording must be 30 seconds or shorter.")
+            try:
+                text = speech_service.transcribe_audio(Path(temporary.name))
+            except speech_service.SpeechRecognitionError as exc:
+                raise HTTPException(503, str(exc)) from exc
+    finally:
+        raw_audio = b""
+    if not text:
+        raise HTTPException(422, "No speech was recognized. Try recording again.")
+    return {"text": text}
 
 
 @app.put("/api/sessions/{session_id}/annotations/{segment_index}", dependencies=[Depends(require_login)])

@@ -58,6 +58,7 @@ function applyReviewState(state: ReviewState) {
   if (machine.state === 'WAITING_FOR_ANNOTATION' && audio.value) audio.value.currentTime = machine.resumeAt ?? audio.value.currentTime
 }
 async function reloadState() {
+  clearPersistentMode()
   const state = await api<ReviewState>(`/api/sessions/${props.session.id}/review-state`)
   applyReviewState(state)
   return state
@@ -162,7 +163,7 @@ function handlePause() {
 }
 function handleVisibility() {
   if (document.visibilityState === 'visible') { if (audio.value) currentTime.value = audio.value.currentTime }
-  else { if (machine.state === 'PLAYING') pause(); void saveProgress(true) }
+  else { clearPersistentMode(); if (machine.state === 'PLAYING') pause(); void saveProgress(true) }
 }
 function start(fromReplay = false) {
   if (!ready.value || !audio.value) return

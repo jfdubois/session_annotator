@@ -10,6 +10,7 @@ from app.database import (
     AnnotationLabelLink,
     AnnotationUndo,
     SegmentAnnotation,
+    SegmentCorrection,
     SessionProgress,
     SessionRecord,
     SessionSpeaker,
@@ -41,6 +42,7 @@ def delete_session(db: Session, session_id: str, data_dir: Path) -> None:
     try:
         db.exec(delete(AnnotationLabelLink).where(AnnotationLabelLink.session_id == session_id))
         db.exec(delete(SegmentAnnotation).where(SegmentAnnotation.session_id == session_id))
+        db.exec(delete(SegmentCorrection).where(SegmentCorrection.session_id == session_id))
         db.exec(delete(SessionProgress).where(SessionProgress.session_id == session_id))
         db.exec(delete(AnnotationUndo).where(AnnotationUndo.session_id == session_id))
         db.exec(delete(SessionSpeaker).where(SessionSpeaker.session_id == session_id))

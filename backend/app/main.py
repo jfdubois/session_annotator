@@ -34,6 +34,12 @@ class DefinitionInput(BaseModel):
 
 class PlaybackPreferenceInput(BaseModel):
     advance_on_assignment: bool
+    speech_provider: str | None = None
+
+
+class SegmentCorrectionInput(BaseModel):
+    text: str = PydanticField(min_length=1, max_length=5000)
+    expected_annotation_revision: int = PydanticField(ge=0)
 
 
 class SpeakerPaletteEntry(BaseModel):
@@ -129,7 +135,7 @@ def rename_label(label_id: str, payload: DefinitionInput, db: Session = Depends(
 
 @app.put("/api/settings/playback", dependencies=[Depends(require_login)])
 def set_playback_preference(payload: PlaybackPreferenceInput, db: Session = Depends(get_session)):
-    return catalog_service.set_playback_preference(db, payload.advance_on_assignment)
+    return catalog_service.set_playback_preference(db, payload.advance_on_assignment, payload.speech_provider)
 
 
 @app.get("/api/sessions/{session_id}/speakers", dependencies=[Depends(require_login)])
@@ -145,6 +151,22 @@ def create_session_speaker(session_id: str, payload: DefinitionInput, db: Sessio
 @app.get("/api/sessions/{session_id}/review-state", dependencies=[Depends(require_login)])
 def get_review_state(session_id: str, db: Session = Depends(get_session)):
     return annotation_service.get_review_state(db, session_id)
+
+
+@app.put("/api/sessions/{session_id}/corrections/{segment_index}", dependencies=[Depends(require_login)])
+def save_segment_correction(
+    session_id: str,
+    segment_index: int,
+    payload: SegmentCorrectionInput,
+    db: Session = Depends(get_session),
+):
+    return annotation_service.save_segment_correction(
+        db,
+        session_id,
+        segment_index,
+        text=payload.text,
+        expected_annotation_revision=payload.expected_annotation_revision,
+    )
 
 
 @app.put("/api/sessions/{session_id}/annotations/{segment_index}", dependencies=[Depends(require_login)])

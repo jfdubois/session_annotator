@@ -61,6 +61,7 @@ class PlaybackPreference(SQLModel, table=True):
 
     id: int = Field(default=1, primary_key=True)
     advance_on_assignment: bool = False
+    speech_provider: str = Field(default="self_hosted", max_length=20)
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
@@ -73,6 +74,16 @@ class SegmentAnnotation(SQLModel, table=True):
     status: str = Field(max_length=20)
     speaker_scope: str | None = Field(default=None, max_length=20)
     speaker_id: str | None = Field(default=None, max_length=36)
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class SegmentCorrection(SQLModel, table=True):
+    __table_args__ = (UniqueConstraint("session_id", "segment_index", name="uq_session_segment_correction"),)
+
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), primary_key=True)
+    session_id: str = Field(index=True, foreign_key="sessionrecord.id")
+    segment_index: int
+    text: str = Field(max_length=5000)
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
@@ -138,6 +149,9 @@ def create_db_and_tables(target_engine=engine):
             connection.execute(text("ALTER TABLE speakerdefinition ADD COLUMN color VARCHAR(16) NOT NULL DEFAULT 'lime'"))
         if "active" not in existing:
             connection.execute(text("ALTER TABLE speakerdefinition ADD COLUMN active BOOLEAN NOT NULL DEFAULT 1"))
+        playback_columns = {row[1] for row in connection.execute(text("PRAGMA table_info(playbackpreference)"))}
+        if "speech_provider" not in playback_columns:
+            connection.execute(text("ALTER TABLE playbackpreference ADD COLUMN speech_provider VARCHAR(20) NOT NULL DEFAULT 'self_hosted'"))
 
 
 def get_session():

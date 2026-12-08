@@ -66,7 +66,10 @@ def list_settings(db: Session) -> dict:
     return {
         "speakers": [_wire_definition(item) for item in speakers],
         "labels": [_wire_definition(item) for item in labels],
-        "playback": {"advance_on_assignment": preference.advance_on_assignment if preference else False},
+        "playback": {
+            "advance_on_assignment": preference.advance_on_assignment if preference else False,
+            "speech_provider": preference.speech_provider if preference else "self_hosted",
+        },
     }
 
 
@@ -149,17 +152,28 @@ def update_label(db: Session, label_id: str, name: object, description: object) 
 
 def get_playback_preference(db: Session) -> dict:
     item = db.get(PlaybackPreference, 1)
-    return {"advance_on_assignment": item.advance_on_assignment if item else False}
+    return {
+        "advance_on_assignment": item.advance_on_assignment if item else False,
+        "speech_provider": item.speech_provider if item else "self_hosted",
+    }
 
 
-def set_playback_preference(db: Session, advance_on_assignment: object) -> dict:
+def set_playback_preference(db: Session, advance_on_assignment: object, speech_provider: object = None) -> dict:
     if not isinstance(advance_on_assignment, bool):
         raise HTTPException(422, "advance_on_assignment must be a boolean.")
+    if speech_provider is not None and speech_provider not in {"self_hosted", "browser"}:
+        raise HTTPException(422, "speech_provider must be self_hosted or browser.")
     item = db.get(PlaybackPreference, 1)
     if item is None:
-        item = PlaybackPreference(id=1, advance_on_assignment=advance_on_assignment)
+        item = PlaybackPreference(
+            id=1,
+            advance_on_assignment=advance_on_assignment,
+            speech_provider=speech_provider or "self_hosted",
+        )
     else:
         item.advance_on_assignment = advance_on_assignment
+        if speech_provider is not None:
+            item.speech_provider = speech_provider
         item.updated_at = datetime.now(timezone.utc)
     db.add(item)
     try:
@@ -167,7 +181,7 @@ def set_playback_preference(db: Session, advance_on_assignment: object) -> dict:
     except Exception:
         db.rollback()
         raise
-    return {"advance_on_assignment": item.advance_on_assignment}
+    return {"advance_on_assignment": item.advance_on_assignment, "speech_provider": item.speech_provider}
 
 
 def list_session_speakers(db: Session, session_id: str) -> list[dict]:

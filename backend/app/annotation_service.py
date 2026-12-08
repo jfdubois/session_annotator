@@ -12,6 +12,7 @@ from app.database import (
     AnnotationUndo,
     LabelDefinition,
     SegmentAnnotation,
+    SegmentCorrection,
     SessionProgress,
     SessionRecord,
     SessionSpeaker,
@@ -50,6 +51,11 @@ def _annotation_map(db: Session, session_id: str):
 def get_review_state(db: Session, session_id: str) -> dict:
     _record, segments = _session_data(db, session_id)
     rows, labels_by_segment = _annotation_map(db, session_id)
+    corrections = db.exec(
+        select(SegmentCorrection)
+        .where(SegmentCorrection.session_id == session_id)
+        .order_by(SegmentCorrection.segment_index)
+    ).all()
     progress = _progress_or_default(db, session_id)
     annotations = [
         {
@@ -64,6 +70,7 @@ def get_review_state(db: Session, session_id: str) -> dict:
     reviewed_count = sum(1 for row in rows if row.status in REVIEWED_STATES)
     return {
         "annotations": annotations,
+        "corrections": [{"segment_index": row.segment_index, "text": row.text} for row in corrections],
         "progress": {"position": progress.position, "pending_segment_index": progress.pending_segment_index},
         "annotation_revision": progress.annotation_revision,
         "progress_revision": progress.progress_revision,
@@ -181,6 +188,50 @@ def save_annotation(
     progress.updated_at = datetime.now(timezone.utc)
     db.add(progress)
     db.add(undo)
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return get_review_state(db, session_id)
+
+
+def save_segment_correction(
+    db: Session,
+    session_id: str,
+    segment_index: int,
+    *,
+    text: object,
+    expected_annotation_revision: int,
+) -> dict:
+    _record, segments = _session_data(db, session_id)
+    _require_segment(segments, segment_index)
+    if not isinstance(text, str):
+        raise HTTPException(422, "Correction text must be text.")
+    clean_text = text.strip()
+    if not clean_text or len(clean_text) > 5000:
+        raise HTTPException(422, "Correction text must be between 1 and 5000 characters.")
+
+    progress = _get_revisions(db, session_id)
+    if expected_annotation_revision != progress.annotation_revision:
+        _annotation_conflict(db, session_id)
+
+    correction = db.exec(
+        select(SegmentCorrection).where(
+            SegmentCorrection.session_id == session_id,
+            SegmentCorrection.segment_index == segment_index,
+        )
+    ).first()
+    now = datetime.now(timezone.utc)
+    if correction is None:
+        correction = SegmentCorrection(session_id=session_id, segment_index=segment_index, text=clean_text, updated_at=now)
+    else:
+        correction.text = clean_text
+        correction.updated_at = now
+    progress.annotation_revision += 1
+    progress.updated_at = now
+    db.add(correction)
+    db.add(progress)
     try:
         db.commit()
     except Exception:

@@ -7,6 +7,7 @@ from sqlmodel import Session, select
 
 from app.database import (
     SegmentAnnotation,
+    SegmentCorrection,
     SessionProgress,
     SessionRecord,
     SessionSpeaker,
@@ -38,9 +39,15 @@ def build_annotated_export(session_id: str, db: Session) -> tuple[dict, str]:
     ).all()
     speakers = {item.id: item.name for item in [*global_speakers, *session_speakers]}
     annotations_by_index = {row.segment_index: row for row in rows}
+    correction_rows = db.exec(
+        select(SegmentCorrection).where(SegmentCorrection.session_id == session_id)
+    ).all()
+    corrections_by_index = {row.segment_index: row.text for row in correction_rows}
     export_segments = []
     for index, original_segment in enumerate(source.get('segments', [])):
         segment = dict(original_segment)
+        if index in corrections_by_index:
+            segment['text'] = corrections_by_index[index]
         annotation = annotations_by_index.get(index)
         if annotation is None or annotation.status == 'unreviewed':
             segment.pop('speaker', None)

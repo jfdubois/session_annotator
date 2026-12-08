@@ -123,8 +123,11 @@ class SelfHostedSpeechRecognizer implements SpeechRecognizer {
   cancel() {
     this.cancelled = true
     this.controller?.abort()
-    if (this.recorder && this.recorder.state !== 'inactive') this.recorder.stop()
-    else { this.chunks = []; this.stopTracks() }
+    if (this.recorder && this.recorder.state !== 'inactive') {
+      try { this.recorder.stop() } catch { /* release the stream even if the recorder has already stopped */ }
+    }
+    this.chunks = []
+    this.stopTracks()
   }
 
   private stopTracks() {

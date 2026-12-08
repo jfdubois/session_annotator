@@ -41,7 +41,7 @@ The JSON export is a derived file with three top-level fields: `speaker_tags`, `
 
 The Docker Compose `${DATA_PATH:-./data}:/data` mount stores uploaded recordings, immutable source transcripts, annotation state, and catalogs across container rebuilds/restarts. `./data`, `samples/`, `.env`, and source media/transcripts are ignored by Git. Uploaded files are assigned generated IDs; the app does not derive storage paths from session names.
 
-The app uses one owner password and a signed HTTP-only session cookie. Cookie security is enabled when `PUBLIC_BASE_URL` uses HTTPS. Keep access on a trusted private network and update dependencies before any long-running deployment. Back up `./data` while the container is stopped or using a consistent SQLite backup method.
+The app uses one owner password and a signed HTTP-only session cookie. Cookie security is enabled when `PUBLIC_BASE_URL` uses HTTPS. Keep access on a trusted private network and update dependencies before any long-running deployment. Back up the configured `DATA_PATH` while the container is stopped or using a consistent SQLite backup method.
 
 ## Version 1 release process
 

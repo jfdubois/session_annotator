@@ -13,6 +13,6 @@ COPY backend/app ./backend/app
 RUN pip install --no-cache-dir 'fastapi>=0.135,<1' 'uvicorn[standard]>=0.34,<1' 'sqlmodel>=0.0.24,<1' 'python-multipart>=0.0.20,<1' 'itsdangerous>=2.2,<3'
 COPY --from=frontend /web/dist ./frontend/dist
 WORKDIR /app/backend
-ENV DATA_DIR=/data DATABASE_URL=/data/annotator.sqlite3
+ENV DATA_DIR=/data DATABASE_URL=/database/annotator.sqlite3
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

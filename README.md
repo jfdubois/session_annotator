@@ -23,7 +23,41 @@ For a Portainer Git-backed Stack, select **Stacks → Add stack → Git reposito
 - `DATA_PATH`: an absolute, persistent directory on the VM, such as `/opt/session-annotator/data`. Ensure the container can write to it before deployment.
 - `PUBLIC_BASE_URL`: leave empty for private HTTP; set the exact HTTPS origin only after a trusted private HTTPS endpoint is configured.
 
-The Compose file maps `DATA_PATH` to `/data`, where SQLite state, uploaded transcripts, and audio are stored. Updating/redeploying the Stack must keep the same `DATA_PATH`. For recovery, stop the Stack, copy the complete data directory to protected backup storage, then restart. To restore, stop the Stack, replace the directory contents from one consistent backup, confirm directory ownership/permissions, and start the Stack. Do not commit backups; they contain private recordings and transcripts. Confirm the session list and a downloaded JSON export after restore.
+The Compose file keeps media and database storage separate:
+
+- `DATA_PATH` is mounted at `/data` and stores uploaded recordings, source transcripts, and session media files. Point it at a persistent host directory; it can be on a remote CIFS/SMB mount.
+- The explicitly named Docker volume `annotator_db` is mounted at `/database`; SQLite stores its database at `/database/annotator.sqlite3`. Keep this volume when updating or removing/recreating the Stack. It is local Docker storage and should not be placed on the CIFS/SMB share.
+
+When moving an existing deployment from the old layout, stop the old Stack first and back up both its data directory and database. If `annotator.sqlite3` exists in the configured `DATA_PATH`, copy it into the new named volume before starting the updated Stack. Substitute the same absolute host path configured as `DATA_PATH`; this helper does not change the host mount:
+
+```sh
+docker volume create annotator_db
+docker run --rm \
+  -v annotator_db:/database \
+  -v "/absolute/path/to/DATA_PATH:/source:ro" \
+  alpine:3.22 sh -eu -c 'if [ -f /source/annotator.sqlite3 ]; then test ! -e /database/annotator.sqlite3; cp -p /source/annotator.sqlite3 /database/annotator.sqlite3; fi'
+```
+
+The copy is intentionally refused if the target database already exists. If there was no database in `DATA_PATH`, the application will initialize an empty database in the volume. Then redeploy the updated Compose stack with the same `DATA_PATH`.
+
+For a consistent backup, stop the Stack and back up **both** the complete `DATA_PATH` contents and the `annotator_db` volume before starting it again. For example, back up media files from the host's configured data directory and archive the database volume:
+
+```sh
+mkdir -p ./backups
+tar -C "/absolute/path/to/DATA_PATH" -czf ./backups/session-media.tar.gz .
+docker run --rm -v annotator_db:/database:ro -v "$PWD/backups:/backup" alpine:3.22 \
+  tar -C /database -czf /backup/annotator-db.tar.gz .
+```
+
+Keep both archives from the same stopped-stack backup together in protected storage. To recover, stop the Stack and restore into the configured media directory and an empty `annotator_db` volume. The database restore command below clears the existing volume contents, so use it only after confirming the backup pair and stopping the application:
+
+```sh
+tar -C "/absolute/path/to/DATA_PATH" -xzf ./backups/session-media.tar.gz
+docker run --rm -v annotator_db:/database -v "$PWD/backups:/backup:ro" alpine:3.22 sh -eu -c \
+  'find /database -mindepth 1 -maxdepth 1 -exec rm -rf {} +; tar -C /database -xzf /backup/annotator-db.tar.gz'
+```
+
+Confirm media directory ownership/permissions, then start the Stack. Do not remove the named volume during routine Stack updates. Do not commit backups; they contain private recordings, transcripts, and annotations. Confirm the session list and a downloaded JSON export after recovery.
 
 ## Review workflow
 
@@ -39,9 +73,9 @@ The JSON export is a derived file with three top-level fields: `speaker_tags`, `
 
 ## Storage and privacy
 
-The Docker Compose `${DATA_PATH:-./data}:/data` mount stores uploaded recordings, immutable source transcripts, annotation state, and catalogs across container rebuilds/restarts. `./data`, `samples/`, `.env`, and source media/transcripts are ignored by Git. Uploaded files are assigned generated IDs; the app does not derive storage paths from session names.
+The Docker Compose `${DATA_PATH:-./data}:/data` mount stores uploaded recordings, immutable source transcripts, and session media files. The persistent `annotator_db:/database` named volume stores SQLite annotations, progress, and catalogs. `./data`, `samples/`, `.env`, and source media/transcripts are ignored by Git. Uploaded files are assigned generated IDs; the app does not derive storage paths from session names.
 
-The app uses one owner password and a signed HTTP-only session cookie. Cookie security is enabled when `PUBLIC_BASE_URL` uses HTTPS. Keep access on a trusted private network and update dependencies before any long-running deployment. Back up the configured `DATA_PATH` while the container is stopped or using a consistent SQLite backup method.
+The app uses one owner password and a signed HTTP-only session cookie. Cookie security is enabled when `PUBLIC_BASE_URL` uses HTTPS. Keep access on a trusted private network and update dependencies before any long-running deployment. Back up both `DATA_PATH` and the `annotator_db` named volume together while the Stack is stopped.
 
 ## Version 1 release process
 

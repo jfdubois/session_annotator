@@ -38,11 +38,11 @@ export class PlaybackMachine {
     return -1
   }
 
-  restore(annotations: PersistedAnnotation[], position: number, pendingIndex?: number | null) {
+  restore(annotations: PersistedAnnotation[], position: number, pendingIndex?: number | null, correctedIndices: number[] = []) {
     this.loadAnnotations(annotations)
     this.cursor = this.segments.findIndex(segment => segment.end > position)
     if (this.cursor < 0) this.cursor = this.segments.length
-    if (pendingIndex !== null && pendingIndex !== undefined && this.segments[pendingIndex] && !this.reviewed(pendingIndex)) {
+    if (pendingIndex !== null && pendingIndex !== undefined && this.segments[pendingIndex] && (!this.reviewed(pendingIndex) || correctedIndices.includes(pendingIndex))) {
       this.state = 'WAITING_FOR_ANNOTATION'
       this.targetIndex = pendingIndex
       this.annotationTarget = this.key(pendingIndex)
@@ -53,6 +53,15 @@ export class PlaybackMachine {
       this.annotationTarget = undefined
       this.resumeAt = undefined
     }
+  }
+
+  holdForCorrection(index: number) {
+    if (!this.segments[index]) return
+    this.state = 'WAITING_FOR_ANNOTATION'
+    this.targetIndex = index
+    this.annotationTarget = this.key(index)
+    this.resumeAt = this.segments[index].end
+    this.cursor = index
   }
 
   loadAnnotations(annotations: PersistedAnnotation[]) {

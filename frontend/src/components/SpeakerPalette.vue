@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import type { DefinitionInput } from '../api'
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 
 export type SpeakerChoice = { id: string; scope: 'global' | 'session'; name: string; description: string; color?: string }
 const props = defineProps<{
@@ -37,27 +40,27 @@ function add() {
 
 <template>
   <section class="speaker-panel">
-    <div class="speaker-title"><div><span class="eyebrow">{{ target ? 'ASSIGN THIS LINE' : 'SPEAKER TAGS' }}</span><h2>{{ target ? 'Who said this?' : 'Who said the current line?' }} <button class="speaker-help-button" type="button" aria-label="Speaker tag help" title="Speaker tag help" @click="speakerHelp?.showModal()">?</button></h2></div><button class="add-speaker-toggle" type="button" :disabled="!ready || !!busy" :aria-expanded="addOpen" @click="addOpen = !addOpen">{{ addOpen ? 'Cancel' : '+ Add speaker' }}</button></div>
-    <dialog ref="speakerHelp" class="speaker-help-dialog" aria-label="Speaker tag help"><p>Choose who is speaking. Create a speaker here for this audio project only; reusable speakers are managed in Settings.</p><button class="secondary" type="button" @click="speakerHelp?.close()">Close</button></dialog>
+    <div class="speaker-title"><div><span class="eyebrow">{{ t(target ? 'speakers.assignLine' : 'speakers.tags') }}</span><h2>{{ t(target ? 'speakers.whoSpoke' : 'speakers.whoSpokeCurrent') }} <button class="speaker-help-button" type="button" :aria-label="t('speakers.helpLabel')" :title="t('speakers.helpLabel')" @click="speakerHelp?.showModal()">?</button></h2></div><button class="add-speaker-toggle" type="button" :disabled="!ready || !!busy" :aria-expanded="addOpen" @click="addOpen = !addOpen">{{ addOpen ? t('speakers.cancel') : t('speakers.add') }}</button></div>
+    <dialog ref="speakerHelp" class="speaker-help-dialog" :aria-label="t('speakers.helpLabel')"><p>{{ t('speakers.help') }}</p><button class="secondary" type="button" @click="speakerHelp?.close()">{{ t('common.close') }}</button></dialog>
     <div v-if="speakers.length" class="speaker-grid">
       <button v-for="speaker in speakers" :key="`${speaker.scope}:${speaker.id}`" class="speaker-chip" :class="`speaker-color-${speaker.color || 'lime'}`" :disabled="!segmentId || busy" :title="speaker.description" @click="emit('assign', { speakerId: speaker.id, speakerScope: speaker.scope, segmentId: segmentId! })"><span class="speaker-dot">{{ speaker.name.slice(0, 1).toUpperCase() }}</span><span class="speaker-name">{{ speaker.name }}</span></button>
     </div>
-    <p v-else class="empty-speakers">Add reusable speaker tags in Settings or create one for this session.</p>
-    <button v-if="persistentChoiceName" class="persistent-review-control" type="button" :aria-pressed="!!persistentMode" :disabled="!!busy" @click="emit('togglePersistent')">{{ persistentMode ? `Stop applying ${persistentChoiceName}` : `Keep applying ${persistentChoiceName}` }}</button>
+    <p v-else class="empty-speakers">{{ t('speakers.empty') }}</p>
+    <button v-if="persistentChoiceName" class="persistent-review-control" type="button" :aria-pressed="!!persistentMode" :disabled="!!busy" @click="emit('togglePersistent')">{{ t(persistentMode ? 'speakers.stopApplying' : 'speakers.keepApplying', { name: persistentChoiceName }) }}</button>
     <form v-if="addOpen" class="add-speaker add-speaker-form" @submit.prevent="add">
-      <label for="session-speaker-name">Name</label>
-      <input id="session-speaker-name" v-model="name" aria-label="New speaker name" placeholder="Name" maxlength="80" required />
-      <label for="session-speaker-description">Description</label>
-      <textarea id="session-speaker-description" v-model="description" aria-label="Speaker description" placeholder="Description" maxlength="1000" rows="2"></textarea>
-      <button class="secondary" :disabled="!name.trim() || !!busy">{{ busy ? 'Saving…' : (state === 'WAITING_FOR_ANNOTATION' ? 'Create and assign' : 'Create speaker') }}</button>
+      <label for="session-speaker-name">{{ t('speakers.name') }}</label>
+      <input id="session-speaker-name" v-model="name" :aria-label="t('speakers.newName')" :placeholder="t('speakers.name')" maxlength="80" required />
+      <label for="session-speaker-description">{{ t('speakers.description') }}</label>
+      <textarea id="session-speaker-description" v-model="description" :aria-label="t('speakers.speakerDescription')" :placeholder="t('speakers.description')" maxlength="1000" rows="2"></textarea>
+      <button class="secondary" :disabled="!name.trim() || !!busy">{{ busy ? t('speakers.saving') : (state === 'WAITING_FOR_ANNOTATION' ? t('speakers.createAssign') : t('speakers.create')) }}</button>
     </form>
-    <section class="system-tags" role="group" aria-label="System tags">
+    <section class="system-tags" role="group" :aria-label="t('speakers.systemTags')">
       <div class="system-tag-actions">
-        <button class="secondary" :disabled="!ready || !segmentId || !!busy" @click="emit('systemTag', 'irrelevant')">Irrelevant</button>
-        <button class="secondary" :disabled="!ready || !segmentId || !!busy" @click="emit('systemTag', 'unknown')">Unknown</button>
+        <button class="secondary" :disabled="!ready || !segmentId || !!busy" @click="emit('systemTag', 'irrelevant')">{{ t('speakers.irrelevant') }}</button>
+        <button class="secondary" :disabled="!ready || !segmentId || !!busy" @click="emit('systemTag', 'unknown')">{{ t('speakers.unknown') }}</button>
       </div>
-      <small>Irrelevant means the line needs no speaker tag. Unknown means you cannot identify the speaker. Both count as reviewed.</small>
+      <small>{{ t('speakers.systemHelp') }}</small>
     </section>
-    <button v-if="retryAssignment" class="resume-button" :disabled="!!busy" @click="emit('retry')">Retry assignment</button>
+    <button v-if="retryAssignment" class="resume-button" :disabled="!!busy" @click="emit('retry')">{{ t('speakers.retryAssignment') }}</button>
   </section>
 </template>

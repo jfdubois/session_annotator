@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { api, type Session } from '../api'
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
 
 const emit = defineEmits<{ imported: [session: Session] }>()
 const name = ref('')
@@ -14,7 +17,7 @@ function selected(which: 'transcript' | 'audio', event: Event) {
   if (which === 'transcript') transcript.value = input.files?.[0]
   else audio.value = input.files?.[0]
 }
-function size(file?: File) { return file ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB` : 'No file selected' }
+function size(file?: File) { return file ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB` : t('import.noFile') }
 async function submit() {
   error.value = ''; result.value = undefined; busy.value = true
   try {
@@ -26,31 +29,31 @@ async function submit() {
     const loaded = await api<Session>(`/api/sessions/${created.id}`)
     result.value = loaded
     emit('imported', loaded)
-  } catch (e) { error.value = e instanceof Error ? e.message : 'Import failed.' }
+  } catch (e) { error.value = e instanceof Error ? e.message : t('import.failed') }
   finally { busy.value = false }
 }
 </script>
 
 <template>
   <section class="import-card">
-    <div class="eyebrow">START A SESSION</div>
-    <h1>Bring in your recording</h1>
-    <p>Choose the matching segmented transcript and FLAC recording. Files stay on this server.</p>
+    <div class="eyebrow">{{ t('import.eyebrow') }}</div>
+    <h1>{{ t('import.title') }}</h1>
+    <p>{{ t('import.help') }}</p>
     <form @submit.prevent="submit">
-      <label for="session-name">Session name</label>
-      <input id="session-name" v-model="name" maxlength="200" placeholder="Session name" required />
-      <label for="transcript">Segmented transcript (JSON)</label>
+      <label for="session-name">{{ t('import.sessionName') }}</label>
+      <input id="session-name" v-model="name" maxlength="200" :placeholder="t('import.sessionName')" required />
+      <label for="transcript">{{ t('import.transcript') }}</label>
       <input id="transcript" type="file" accept=".json,application/json" required @change="selected('transcript', $event)" />
       <small>{{ size(transcript) }}</small>
-      <label for="audio">Recording (FLAC)</label>
+      <label for="audio">{{ t('import.recording') }}</label>
       <input id="audio" type="file" accept=".flac,audio/flac" required @change="selected('audio', $event)" />
       <small>{{ size(audio) }} · maximum 512 MB</small>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
-      <button class="primary" :disabled="busy || !transcript || !audio">{{ busy ? 'Checking files…' : 'Import session' }}</button>
+      <button class="primary" :disabled="busy || !transcript || !audio">{{ busy ? t('import.checking') : t('import.import') }}</button>
     </form>
     <div v-if="result" class="success" role="status">
-      <strong>{{ result.name }} is ready</strong>
-      <button class="secondary" @click="emit('imported', result)">Open player</button>
+      <strong>{{ t('import.ready', { name: result.name }) }}</strong>
+      <button class="secondary" @click="emit('imported', result)">{{ t('import.openPlayer') }}</button>
     </div>
   </section>
 </template>

@@ -11,6 +11,9 @@ from app.database import (
     SessionSpeaker,
     SpeakerDefinition,
 )
+from app.speech_languages import WHISPER_LANGUAGE_CODES
+
+UI_LANGUAGES = {"en", "fr-FR"}
 
 
 def _definition_values(name: object, description: object) -> tuple[str, str]:
@@ -66,9 +69,12 @@ def list_settings(db: Session) -> dict:
     return {
         "speakers": [_wire_definition(item) for item in speakers],
         "labels": [_wire_definition(item) for item in labels],
+        "speech_languages": list(WHISPER_LANGUAGE_CODES),
         "playback": {
             "advance_on_assignment": preference.advance_on_assignment if preference else False,
-            "speech_provider": preference.speech_provider if preference else "self_hosted",
+            "speech_provider": preference.speech_provider if preference else "none",
+            "ui_language": preference.ui_language if preference else "en",
+            "speech_language": preference.speech_language if preference else "en",
         },
     }
 
@@ -154,26 +160,44 @@ def get_playback_preference(db: Session) -> dict:
     item = db.get(PlaybackPreference, 1)
     return {
         "advance_on_assignment": item.advance_on_assignment if item else False,
-        "speech_provider": item.speech_provider if item else "self_hosted",
+        "speech_provider": item.speech_provider if item else "none",
+        "ui_language": item.ui_language if item else "en",
+        "speech_language": item.speech_language if item else "en",
     }
 
 
-def set_playback_preference(db: Session, advance_on_assignment: object, speech_provider: object = None) -> dict:
+def set_playback_preference(
+    db: Session,
+    advance_on_assignment: object,
+    speech_provider: object = None,
+    ui_language: object = None,
+    speech_language: object = None,
+) -> dict:
     if not isinstance(advance_on_assignment, bool):
         raise HTTPException(422, "advance_on_assignment must be a boolean.")
-    if speech_provider is not None and speech_provider not in {"self_hosted", "browser"}:
-        raise HTTPException(422, "speech_provider must be self_hosted or browser.")
+    if speech_provider is not None and speech_provider not in {"self_hosted", "browser", "none"}:
+        raise HTTPException(422, "speech_provider must be self_hosted, browser, or none.")
+    if ui_language is not None and ui_language not in UI_LANGUAGES:
+        raise HTTPException(422, "ui_language must be en or fr-FR.")
+    if speech_language is not None and speech_language not in WHISPER_LANGUAGE_CODES:
+        raise HTTPException(422, "speech_language is not supported by the configured Whisper model.")
     item = db.get(PlaybackPreference, 1)
     if item is None:
         item = PlaybackPreference(
             id=1,
             advance_on_assignment=advance_on_assignment,
-            speech_provider=speech_provider or "self_hosted",
+            speech_provider=speech_provider or "none",
+            ui_language=ui_language or "en",
+            speech_language=speech_language or "en",
         )
     else:
         item.advance_on_assignment = advance_on_assignment
         if speech_provider is not None:
             item.speech_provider = speech_provider
+        if ui_language is not None:
+            item.ui_language = ui_language
+        if speech_language is not None:
+            item.speech_language = speech_language
         item.updated_at = datetime.now(timezone.utc)
     db.add(item)
     try:
@@ -181,7 +205,12 @@ def set_playback_preference(db: Session, advance_on_assignment: object, speech_p
     except Exception:
         db.rollback()
         raise
-    return {"advance_on_assignment": item.advance_on_assignment, "speech_provider": item.speech_provider}
+    return {
+        "advance_on_assignment": item.advance_on_assignment,
+        "speech_provider": item.speech_provider,
+        "ui_language": item.ui_language,
+        "speech_language": item.speech_language,
+    }
 
 
 def list_session_speakers(db: Session, session_id: str) -> list[dict]:

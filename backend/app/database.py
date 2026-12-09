@@ -61,7 +61,9 @@ class PlaybackPreference(SQLModel, table=True):
 
     id: int = Field(default=1, primary_key=True)
     advance_on_assignment: bool = False
-    speech_provider: str = Field(default="self_hosted", max_length=20)
+    speech_provider: str = Field(default="none", max_length=20)
+    ui_language: str = Field(default="en", max_length=8)
+    speech_language: str = Field(default="en", max_length=8)
     updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
@@ -151,7 +153,11 @@ def create_db_and_tables(target_engine=engine):
             connection.execute(text("ALTER TABLE speakerdefinition ADD COLUMN active BOOLEAN NOT NULL DEFAULT 1"))
         playback_columns = {row[1] for row in connection.execute(text("PRAGMA table_info(playbackpreference)"))}
         if "speech_provider" not in playback_columns:
-            connection.execute(text("ALTER TABLE playbackpreference ADD COLUMN speech_provider VARCHAR(20) NOT NULL DEFAULT 'self_hosted'"))
+            connection.execute(text("ALTER TABLE playbackpreference ADD COLUMN speech_provider VARCHAR(20) NOT NULL DEFAULT 'none'"))
+        if "ui_language" not in playback_columns:
+            connection.execute(text("ALTER TABLE playbackpreference ADD COLUMN ui_language VARCHAR(8) NOT NULL DEFAULT 'en'"))
+        if "speech_language" not in playback_columns:
+            connection.execute(text("ALTER TABLE playbackpreference ADD COLUMN speech_language VARCHAR(8) NOT NULL DEFAULT 'en'"))
 
 
 def get_session():

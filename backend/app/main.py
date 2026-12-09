@@ -1,11 +1,12 @@
 from contextlib import asynccontextmanager
 from datetime import timezone
 from pathlib import Path
+import subprocess
 from tempfile import NamedTemporaryFile
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Response, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field as PydanticField
+from pydantic import BaseModel, Field as PydanticField, field_validator
 from sqlmodel import Session
 
 from app import annotation_service, catalog_service, export_service, session_service, speech_service
@@ -14,6 +15,7 @@ from app.database import SessionRecord, create_db_and_tables, engine, get_sessio
 from app.import_service import import_pair
 from app.request_guard import ImportRequestGuard
 from app.security import COOKIE, login_token, require_login, verify_password
+from app.speech_languages import WHISPER_LANGUAGE_CODES
 
 
 @asynccontextmanager
@@ -36,6 +38,22 @@ class DefinitionInput(BaseModel):
 class PlaybackPreferenceInput(BaseModel):
     advance_on_assignment: bool
     speech_provider: str | None = None
+    ui_language: str | None = None
+    speech_language: str | None = None
+
+    @field_validator("ui_language")
+    @classmethod
+    def validate_ui_language(cls, value):
+        if value is not None and value not in {"en", "fr-FR"}:
+            raise ValueError("ui_language must be en or fr-FR.")
+        return value
+
+    @field_validator("speech_language")
+    @classmethod
+    def validate_speech_language(cls, value):
+        if value is not None and value not in WHISPER_LANGUAGE_CODES:
+            raise ValueError("speech_language is not supported by the configured Whisper model.")
+        return value
 
 
 class SegmentCorrectionInput(BaseModel):
@@ -57,15 +75,21 @@ SPEECH_SUFFIXES = {
 
 
 def _speech_duration(path: Path) -> float:
-    import av
-
     try:
-        with av.open(str(path)) as container:
-            if container.duration is None:
-                raise HTTPException(422, "The recording duration could not be read.")
-            return container.duration / av.time_base
-    except HTTPException:
-        raise
+        result = subprocess.run(
+            [
+                "ffprobe",
+                "-v", "error",
+                "-show_entries", "format=duration",
+                "-of", "default=noprint_wrappers=1:nokey=1",
+                str(path),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        return float(result.stdout.strip())
     except Exception as exc:
         raise HTTPException(422, "The recording format is not supported.") from exc
 
@@ -163,7 +187,13 @@ def rename_label(label_id: str, payload: DefinitionInput, db: Session = Depends(
 
 @app.put("/api/settings/playback", dependencies=[Depends(require_login)])
 def set_playback_preference(payload: PlaybackPreferenceInput, db: Session = Depends(get_session)):
-    return catalog_service.set_playback_preference(db, payload.advance_on_assignment, payload.speech_provider)
+    return catalog_service.set_playback_preference(
+        db,
+        payload.advance_on_assignment,
+        payload.speech_provider,
+        payload.ui_language,
+        payload.speech_language,
+    )
 
 
 @app.get("/api/sessions/{session_id}/speakers", dependencies=[Depends(require_login)])
@@ -197,8 +227,21 @@ def save_segment_correction(
     )
 
 
+@app.get("/api/speech/status", dependencies=[Depends(require_login)])
+async def get_speech_status():
+    return await speech_service.get_model_status()
+
+
+@app.post("/api/speech/prepare", dependencies=[Depends(require_login)])
+async def prepare_speech_model():
+    return await speech_service.prepare_model()
+
+
 @app.post("/api/speech/transcribe", dependencies=[Depends(require_login)])
-async def transcribe_speech(audio: UploadFile = File(...)):
+async def transcribe_speech(audio: UploadFile = File(...), language: str = Form(default="en")):
+    if language not in WHISPER_LANGUAGE_CODES:
+        await audio.close()
+        raise HTTPException(422, "The selected speech language is not supported.")
     media_type = (audio.content_type or "").split(";", 1)[0].lower()
     suffix = SPEECH_SUFFIXES.get(media_type)
     if not suffix:
@@ -216,12 +259,12 @@ async def transcribe_speech(audio: UploadFile = File(...)):
             temporary.write(raw_audio)
             temporary.flush()
             duration = _speech_duration(Path(temporary.name))
-            if duration <= 0 or duration > MAX_SPEECH_DURATION_SECONDS:
-                raise HTTPException(413, "The recording must be 30 seconds or shorter.")
-            try:
-                text = speech_service.transcribe_audio(Path(temporary.name))
-            except speech_service.SpeechRecognitionError as exc:
-                raise HTTPException(503, str(exc)) from exc
+        if duration <= 0 or duration > MAX_SPEECH_DURATION_SECONDS:
+            raise HTTPException(413, "The recording must be 30 seconds or shorter.")
+        try:
+            text = await speech_service.transcribe_audio(raw_audio, f"correction{suffix}", media_type, language)
+        except speech_service.SpeechRecognitionError as exc:
+            raise HTTPException(503, str(exc)) from exc
     finally:
         raw_audio = b""
     if not text:

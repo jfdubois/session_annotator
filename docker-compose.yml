@@ -8,22 +8,36 @@ services:
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       DATA_DIR: /data
       DATABASE_URL: /database/annotator.sqlite3
-      SPEECH_MODEL: ${SPEECH_MODEL:-small.en}
-      SPEECH_MODEL_CACHE: /models
+      SPEECH_SERVICE_URL: http://speaches:8000
     ports:
       - "${APP_BIND_IP:-127.0.0.1}:${APP_PORT:-8080}:8000"
     volumes:
       - ${DATA_PATH:-./data}:/data
       - annotator_db:/database
-      - annotator_models:/models
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
       interval: 30s
       timeout: 5s
       retries: 3
+  speaches:
+    image: ghcr.io/speaches-ai/speaches:0.8.3-cpu
+    restart: unless-stopped
+    environment:
+      ENABLE_UI: "false"
+      WHISPER__INFERENCE_DEVICE: cpu
+      WHISPER__COMPUTE_TYPE: int8
+      WHISPER__TTL: "-1"
+    volumes:
+      - speaches_models:/home/ubuntu/.cache/huggingface/hub
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://127.0.0.1:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
 
 volumes:
   annotator_db:
     name: annotator_db
-  annotator_models:
-    name: annotator_models
+  speaches_models:
+    name: session-annotator_speaches_models

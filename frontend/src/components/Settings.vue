@@ -36,6 +36,11 @@ function selectSection(section: string) {
   if (section === 'speakers' || section === 'playback' || section === 'speech' || section === 'language') activeSection.value = section
 }
 
+function handleSpeechProviderChange() {
+  if (playback.value.speech_provider === 'self_hosted') void prepareSpeech()
+  else stopSpeechPolling()
+}
+
 async function loadSettings() {
   loading.value = true
   loadingError.value = ''
@@ -201,7 +206,7 @@ onBeforeUnmount(stopSpeechPolling)
       <section v-if="activeSection === 'speech'" class="settings-section">
         <div class="eyebrow">{{ t('settings.correctionInput') }}</div><h2>{{ t('settings.speech') }}</h2>
         <label class="speech-provider-form" for="speech-provider">{{ t('settings.recognitionMethod') }}
-          <select id="speech-provider" v-model="playback.speech_provider" :disabled="!!saving">
+          <select id="speech-provider" v-model="playback.speech_provider" :disabled="!!saving" @change="handleSpeechProviderChange">
             <option value="self_hosted">{{ t('settings.selfHosted') }}</option>
             <option value="browser">{{ t('settings.browserService') }}</option>
             <option value="none">{{ t('settings.noneText') }}</option>

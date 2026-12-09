@@ -16,6 +16,7 @@ export async function refreshSpeechReadiness() {
 }
 
 export async function prepareSpeech() {
+  speechReadiness.value = { state: 'checking' }
   try { speechReadiness.value = await api<SpeechReadiness>('/api/speech/prepare', { method: 'POST' }) }
   catch { speechReadiness.value = { state: 'unavailable', reason: 'service_unavailable' } }
   if (polling) clearInterval(polling)

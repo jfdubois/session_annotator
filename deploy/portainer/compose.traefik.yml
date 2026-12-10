@@ -3,17 +3,23 @@ services:
     environment:
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?Set PUBLIC_BASE_URL in Portainer}
     networks:
-      - default
-      - traefik
+      - annotator-nw
+      - traefik-nw
     labels:
       - traefik.enable=true
-      - traefik.docker.network=${TRAEFIK_NETWORK:?Set TRAEFIK_NETWORK in Portainer}
+      - traefik.docker.network=traefik-nw
       - "traefik.http.routers.session-annotator.rule=Host(`${TRAEFIK_HOST:?Set TRAEFIK_HOST in Portainer}`)"
       - traefik.http.routers.session-annotator.entrypoints=websecure
       - traefik.http.routers.session-annotator.tls=true
       - traefik.http.services.session-annotator.loadbalancer.server.port=${APP_CONTAINER_PORT:-8000}
 
+  speaches:
+    networks:
+      - annotator-nw
+
 networks:
-  traefik:
+  annotator-nw:
+    name: annotator-nw
+  traefik-nw:
     external: true
-    name: ${TRAEFIK_NETWORK:?Set TRAEFIK_NETWORK in Portainer}
+    name: traefik-nw

@@ -1,21 +1,25 @@
 services:
   annotator:
-    build: .
+    build:
+      context: .
+      args:
+        APP_CONTAINER_PORT: ${APP_CONTAINER_PORT:-8000}
     restart: unless-stopped
     environment:
       APP_PASSWORD: ${APP_PASSWORD:?Set APP_PASSWORD in the stack environment}
       APP_SECRET: ${APP_SECRET:?Set APP_SECRET in the stack environment}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+      APP_CONTAINER_PORT: ${APP_CONTAINER_PORT:-8000}
       DATA_DIR: /data
       DATABASE_URL: /database/annotator.sqlite3
       SPEECH_SERVICE_URL: http://speaches:8000
     ports:
-      - "${APP_BIND_IP:-127.0.0.1}:${APP_PORT:-8080}:8000"
+      - "${APP_BIND_IP:-127.0.0.1}:${APP_PORT:-8080}:${APP_CONTAINER_PORT:-8000}"
     volumes:
       - ${DATA_PATH:-./data}:/data
       - annotator_db:/database
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      test: ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['APP_CONTAINER_PORT'] + '/api/health')"]
       interval: 30s
       timeout: 5s
       retries: 3

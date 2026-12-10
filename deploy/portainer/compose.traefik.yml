@@ -10,7 +10,7 @@ services:
       - traefik.docker.network=traefik-nw
       - "traefik.http.routers.session-annotator.rule=Host(`${TRAEFIK_HOST:?Set TRAEFIK_HOST in Portainer}`)"
       - traefik.http.routers.session-annotator.entrypoints=websecure
-      - traefik.http.routers.session-annotator.tls=true
+      - traefik.http.routers.session-annotator.tls.certresolver=letsencrypt
       - traefik.http.services.session-annotator.loadbalancer.server.port=${APP_CONTAINER_PORT:-8000}
 
   speaches:

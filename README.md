@@ -31,7 +31,7 @@ Set these values in the stack's **Environment variables** section in Portainer. 
 | `APP_PORT` | Optional host-published port for direct access; defaults to `8080` |
 | `APP_CONTAINER_PORT` | App's internal listen port used by Docker and the Traefik service label; defaults to `8000` |
 
-The override creates `annotator-nw` for the app and Speaches and joins the existing external Docker network `traefik-nw`; attach Traefik to that same network. `traefik-nw` must already exist on the Docker endpoint where the stack is deployed. Keep Traefik's access boundary private. The existing `APP_BIND_IP` port mapping remains loopback-bound by default; Traefik reaches the app over `traefik-nw` and uses `APP_CONTAINER_PORT`, not the host-published `APP_PORT`. For example, `APP_PORT=5000` and `APP_CONTAINER_PORT=3579` publish `5000:3579` on the host while Traefik routes to port `3579` on the app container.
+The override creates `annotator-nw` for the app and Speaches and joins the existing external Docker network `traefik-nw`; attach Traefik to that same network. `traefik-nw` must already exist on the Docker endpoint where the stack is deployed, and Traefik must have a certificate resolver named `letsencrypt`. Keep Traefik's access boundary private. The existing `APP_BIND_IP` port mapping remains loopback-bound by default; Traefik reaches the app over `traefik-nw` and uses `APP_CONTAINER_PORT`, not the host-published `APP_PORT`. For example, `APP_PORT=5000` and `APP_CONTAINER_PORT=3579` publish `5000:3579` on the host while Traefik routes to port `3579` on the app container.
 
 See the [GitHub Wiki](https://github.com/jfdubois/session_annotator/wiki) for setup, upgrade, privacy, and user instructions.
 

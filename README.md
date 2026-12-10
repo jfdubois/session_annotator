@@ -16,6 +16,22 @@ docker compose up --build -d annotator
 
 For speech-assisted correction, start both containers with `docker compose up --build -d`. In either mode, sign-in is required. Keep the service on loopback or a trusted private network; do not expose it through public port forwarding. Browser microphone recording requires a browser secure context (HTTPS or localhost); the exact behavior of browser speech recognition depends on the browser and its configured recognition service.
 
+### Portainer with Traefik
+
+For a Git-based Portainer stack, use `docker-compose.yml` as the **Compose path** and `deploy/portainer/compose.traefik.yml` as an **Additional path**. Portainer merges the override with the main file, which continues to build the app from the checked-out source and deploys the Speaches service and existing data volumes.
+
+Set these values in the stack's **Environment variables** section in Portainer. Keep passwords and private host/network values out of the public repository:
+
+| Variable | Value |
+| --- | --- |
+| `APP_PASSWORD` | A unique owner password of at least 12 characters |
+| `APP_SECRET` | A random signing secret of at least 32 characters |
+| `PUBLIC_BASE_URL` | The full HTTPS origin, such as `https://annotator.example.net` |
+| `TRAEFIK_HOST` | The hostname only, such as `annotator.example.net` |
+| `TRAEFIK_NETWORK` | The name of the existing Docker network shared with Traefik |
+
+The Traefik network must already exist on the Docker endpoint where the stack is deployed. Keep Traefik's access boundary private. The existing `APP_BIND_IP` port mapping remains loopback-bound by default; Traefik reaches the app over the shared Docker network.
+
 See the [GitHub Wiki](https://github.com/jfdubois/session_annotator/wiki) for setup, upgrade, privacy, and user instructions.
 
 ## Interface preview
